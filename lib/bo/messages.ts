@@ -1,7 +1,7 @@
 /**
  * Client UIMessages → model messages for Bo, keeping tool approvals intact.
  *
- * lib/ai-messages.ts (chat, /api/agent) converts with
+ * lib/ai-messages.ts (chat) converts with
  * ignoreIncompleteToolCalls, which would also drop the approved-but-not-yet-
  * run tool call Bo needs to continue after the user's tap. Here instead:
  *   - only user/assistant turns pass (no injected system messages);

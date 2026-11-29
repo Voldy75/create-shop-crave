@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { startChatHandoff } from "@/lib/chat-handoff";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Search, MapPin as PinIcon, Navigation, Car, Footprints, ExternalLink } from "lucide-react";
 import { getActiveRestaurants } from "@/lib/mobile-handoff";
@@ -311,7 +312,7 @@ export default function MobileRestaurants() {
                   style={{ flex: 1 }}
                   onClick={() =>
                     router.push(
-                      `/m/chat?agent=1&q=${encodeURIComponent(`Book a table on Dineout at ${selected.name}${selected.area ? `, ${selected.area}` : ""}. Show me the available slots first.`)}`,
+                      startChatHandoff("/m/chat", `Book a table on Dineout at ${selected.name}${selected.area ? `, ${selected.area}` : ""}. Show me the available slots first.`, { agent: true }),
                     )
                   }
                 >

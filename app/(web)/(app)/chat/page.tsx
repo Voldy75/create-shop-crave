@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { ORDERING_OFF, consumeChatHandoff, peekChatHandoff, prefillText } from "@/lib/chat-handoff";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { chatErrorText, messageText } from "@/lib/ai-messages";
@@ -222,17 +223,17 @@ function ChatPageInner() {
 
   const searchParams = useSearchParams();
   // Captured once at mount; the "Bo can order" switch takes over from here.
-  const urlAgent = useMemo(() => searchParams?.get("agent") === "1", []); // eslint-disable-line react-hooks/exhaustive-deps
-  const initialQuery = useMemo(() => searchParams?.get("q") ?? "", []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Only an in-app button (lib/chat-handoff) can send or pick agent mode.
+  const [handoff] = useState(() => peekChatHandoff(searchParams?.get("h")));
+  const [linkText] = useState(() => prefillText(searchParams?.get("q")));
   // Agent mode runs on Bo (/api/bo, signed Approval cards) when bo_agent is
   // on — then the user picks it with the switch under the message box.
-  // Without the flag only ?agent=1 applies, on the original /api/agent.
+  // Without the flag this is always plain chat.
   const flags = useFeatureFlags();
   const boAvailable = !flags.loading && flags.isEnabled("bo_agent");
-  const agentPref = useBoAgentMode(urlAgent, boAvailable);
+  const agentPref = useBoAgentMode(handoff?.agent === true, boAvailable);
   const agentMode = agentPref.on;
-  const boMode = agentMode && boAvailable;
-  const chatApi = boMode ? "/api/bo" : agentMode ? "/api/agent" : "/api/chat";
+  const boMode = agentMode;
 
   // AI SDK 7: input is ours; the current body (context, BYOK) is passed with
   // each send so changes apply immediately; and the old onResponse status
@@ -248,7 +249,7 @@ function ChatPageInner() {
       });
     }
     const transport = new DefaultChatTransport({
-        api: chatApi,
+        api: "/api/chat",
         fetch: async (url, init) => {
           const response = await fetch(url, init);
           if (response.status === 401) router.replace("/");
@@ -263,7 +264,7 @@ function ChatPageInner() {
         },
       });
     return { transport, resetTask: () => {}, taskId: () => null };
-  }, [boMode, chatApi, router]);
+  }, [boMode, router]);
   const { transport } = conn;
 
   const chat = useChat({
@@ -320,21 +321,30 @@ function ChatPageInner() {
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [isLoading, messages, threadId, agentMode]);
 
-  // One-shot: when the user lands here via a CTA hand-off like
-  // /chat?agent=1&q=Order+ingredients..., prefill the input and auto-fire.
-  const autoFiredRef = useRef(false);
+  // One-shot on arrival: a button in the app sends its prompt; text from a
+  // plain link only fills the message box.
+  const arrivedRef = useRef(false);
   useEffect(() => {
-    if (autoFiredRef.current) return;
+    if (arrivedRef.current) return;
     if (!hydrated || !user) return;
-    if (!initialQuery) return;
+    if (!handoff && !linkText) return;
     // Wait for flags: they decide the route, and whether the saved
     // "Bo can order" choice applies.
-    if (flags.loading) return;
-    autoFiredRef.current = true;
-    // Strip the query params from the URL so a refresh doesn't re-send.
-    window.history.replaceState({}, "", "/chat" + (urlAgent ? "?agent=1" : ""));
-    void sendMessage({ text: initialQuery }, { body: buildBody() });
-  }, [hydrated, user, initialQuery, urlAgent, flags.loading, sendMessage, buildBody]);
+    if (handoff && flags.loading) return;
+    // Deferred: useChat stops the chat when an effect is torn down, so a send made
+    // inside a mount that is immediately undone (StrictMode) would be lost.
+    const timer = window.setTimeout(() => {
+      arrivedRef.current = true;
+      window.history.replaceState({}, "", "/chat");
+      if (handoff && consumeChatHandoff(handoff) && (!handoff.agent || boMode)) {
+        void sendMessage({ text: handoff.text }, { body: buildBody() });
+        return;
+      }
+      setInput((current) => current || (handoff ? handoff.text : linkText));
+      if (handoff?.agent && !boMode) setError(ORDERING_OFF);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [hydrated, user, handoff, linkText, flags.loading, boMode, sendMessage, buildBody]);
 
   const handleBYOKSave = (provider: Provider, apiKey: string) => {
     saveBYOK(provider, apiKey);
@@ -499,7 +509,7 @@ function ChatPageInner() {
 
           {agentMode && (
             <span className="chip-tag chip" style={{ background: "var(--m-tint-peach)", color: "var(--text-burnt)" }}>
-              {boMode ? "Your food agent" : "Swiggy agent"}
+              Your food agent
             </span>
           )}
 
@@ -779,7 +789,7 @@ function ChatPageInner() {
               <input
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder={boMode ? "What do you feel like eating? Bo handles the rest…" : agentMode ? "Order groceries, food, or book a table…" : "Message Bo — recipes, groceries, plans…"}
+                placeholder={boMode ? "What do you feel like eating? Bo handles the rest…" : "Message Bo — recipes, groceries, plans…"}
                 className="grow"
                 style={{ background: "none", border: "none", padding: 0, font: "inherit", color: "inherit", minWidth: 0 }}
                 disabled={isLoading}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { startChatHandoff } from "@/lib/chat-handoff";
 import { useEffect, useState } from "react";
 import { ArrowLeft, ChevronRight, Sparkles } from "lucide-react";
 import { getActiveRecipe, getBuyList } from "@/lib/mobile-handoff";
@@ -106,7 +107,7 @@ export default function BuyPlatform() {
         <button
           className="pill-primary"
           style={{ width: "100%", height: 44 }}
-          onClick={() => router.push(`/m/chat?agent=1&q=${encodeURIComponent(agentPrompt)}`)}
+          onClick={() => router.push(startChatHandoff("/m/chat", agentPrompt, { agent: true }))}
         >
           Order via meshi
         </button>

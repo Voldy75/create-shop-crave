@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { ORDERING_OFF, consumeChatHandoff, peekChatHandoff, prefillText } from "@/lib/chat-handoff";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { chatErrorText, messageText } from "@/lib/ai-messages";
@@ -39,8 +40,8 @@ import { AgentIntro, AgentSwitch } from "@/components/bo/AgentSwitch";
  * burnt-orange duotone wash and the title laid over it — replacing the previous
  * white card with a separate image block.
  *
- * Wiring to /api/chat (or /api/agent when ?agent=1), the ?q= seed, and the
- * recipe/restaurant handoff are all unchanged.
+ * Wiring to /api/chat (or /api/bo in agent mode) and the recipe/restaurant
+ * handoff are unchanged.
  */
 
 const SUGGESTIONS = ["Butter chicken", "Healthy lunch", "Pizza near me", "20-min veg dinner"];
@@ -76,8 +77,10 @@ function ChatInner() {
   const params = useSearchParams();
   const { userName, location, dietaryPreferences, favoriteCuisines } = useUser();
 
-  const urlAgent = useMemo(() => params?.get("agent") === "1", []); // eslint-disable-line react-hooks/exhaustive-deps
-  const seed = useMemo(() => params?.get("q") ?? "", []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Only an in-app button (lib/chat-handoff) can send or pick agent mode; text
+  // from a plain link just fills the message box.
+  const [handoff] = useState(() => peekChatHandoff(params?.get("h")));
+  const [linkText] = useState(() => prefillText(params?.get("q")));
 
   // A key entered here — or on web — lifts the free daily cap. Read once at
   // mount from the shared BYOK slots; when present it rides along in the body
@@ -101,17 +104,16 @@ function ChatInner() {
   });
   // Agent mode runs on Bo (/api/bo, signed Approval cards) when bo_agent is
   // on — picked with the "Bo can order" switch under the composer. Without
-  // the flag only ?agent=1 applies, on the original /api/agent. Same rule as
-  // web chat.
+  // the flag this is always plain chat. Same rule as web chat.
   const flags = useFeatureFlags();
   const boAvailable = !flags.loading && flags.isEnabled("bo_agent");
-  const agentPref = useBoAgentMode(urlAgent, boAvailable);
+  const agentPref = useBoAgentMode(handoff?.agent === true, boAvailable);
   const agentMode = agentPref.on;
-  const boMode = agentMode && boAvailable;
+  const boMode = agentMode;
   const boConn = useMemo(() => (boMode ? createBoTransport() : null), [boMode]);
   const transport = useMemo(
-    () => boConn?.transport ?? new DefaultChatTransport({ api: agentMode ? "/api/agent" : "/api/chat" }),
-    [agentMode, boConn]
+    () => boConn?.transport ?? new DefaultChatTransport({ api: "/api/chat" }),
+    [boConn]
   );
   // Only the free cap (429) routes to key entry (detected from the error
   // body below). A BYOK key that is invalid comes back 400 and is left to the
@@ -159,16 +161,26 @@ function ChatInner() {
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
 
-  const fired = useRef(false);
+  const arrived = useRef(false);
   useEffect(() => {
-    if (fired.current || !seed) return;
+    if (arrived.current || (!handoff && !linkText)) return;
     // Wait for flags: they decide the route, and whether the saved
     // "Bo can order" choice applies.
-    if (flags.loading) return;
-    fired.current = true;
-    window.history.replaceState({}, "", urlAgent ? "/m/chat?agent=1" : "/m/chat");
-    void sendMessage({ text: seed }, { body: buildBody() });
-  }, [seed, urlAgent, flags.loading]); // eslint-disable-line react-hooks/exhaustive-deps -- fires once per seed
+    if (handoff && flags.loading) return;
+    // Deferred: useChat stops the chat when an effect is torn down, so a send made
+    // inside a mount that is immediately undone (StrictMode) would be lost.
+    const timer = window.setTimeout(() => {
+      arrived.current = true;
+      window.history.replaceState({}, "", "/m/chat");
+      if (handoff && consumeChatHandoff(handoff) && (!handoff.agent || boMode)) {
+        void sendMessage({ text: handoff.text }, { body: buildBody() });
+        return;
+      }
+      setInput((current) => current || (handoff ? handoff.text : linkText));
+      if (handoff?.agent && !boMode) setChatError(ORDERING_OFF);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [handoff, linkText, flags.loading, boMode]); // eslint-disable-line react-hooks/exhaustive-deps -- fires once per arrival
 
   const onOpenRecipe = (r: RecipeData) => { setActiveRecipe(r); router.push("/m/recipe"); };
   /** Bo's recipe card: the recipe screen, or ask Bo for the groceries. */
@@ -230,7 +242,7 @@ function ChatInner() {
           <BoBowl width={32} height={32} />
         </span>
         <span className="vstack grow" style={{ gap: 0 }}>
-          <span className="t-h2">Bo{boMode ? " · your food agent" : agentMode ? " · order" : ""}</span>
+          <span className="t-h2">Bo{boMode ? " · your food agent" : ""}</span>
           <span className="t-cap" style={{ color: "var(--figure-accent)" }}>
             {isLoading ? STATUS_BUSY : STATUS_IDLE}
           </span>
@@ -369,7 +381,7 @@ function ChatInner() {
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={boMode ? "What do you feel like eating?" : agentMode ? "Order groceries, food, or book a table…" : "Ask Bo anything edible…"}
+            placeholder={boMode ? "What do you feel like eating?" : "Ask Bo anything edible…"}
             style={{ flex: 1, minWidth: 0, background: "none", border: "none", padding: 0, font: "inherit", color: "inherit" }}
           />
           <button

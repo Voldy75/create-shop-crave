@@ -58,8 +58,9 @@
  */
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { chatPrefillHref, startChatHandoff } from "@/lib/chat-handoff";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Car, List, MapIcon, Navigation, Sparkles, Utensils } from "lucide-react";
 import { AppTopbar } from "@/components/web/AppTopbar";
 import { MeshiMap, pinTone, type MeshiMapPin } from "@/components/web/MeshiMap";
@@ -289,6 +290,8 @@ function PlaceCard({
   onOpen: () => void;
   location: { lat: number; lng: number } | null;
 }) {
+  const router = useRouter();
+  const bookPrompt = `Book a table on Dineout at ${r.name}${r.area ? `, ${r.area}` : ""}. Show me the available slots first.`;
   const partners = usePartners();
   const hasCoords = typeof r.lat === "number" && typeof r.lng === "number";
   const km = location && hasCoords ? haversineKm(location, { lat: r.lat as number, lng: r.lng as number }) : null;
@@ -362,7 +365,13 @@ function PlaceCard({
           <a className="dchip mp-swiggy" href={buildDineoutLink()} target="_blank" rel="noopener noreferrer">Find a table on Dineout</a>
           <Link
             className="dchip"
-            href={`/chat?agent=1&q=${encodeURIComponent(`Book a table on Dineout at ${r.name}${r.area ? `, ${r.area}` : ""}. Show me the available slots first.`)}`}
+            href={chatPrefillHref("/chat", bookPrompt)}
+            onClick={(e) => {
+              // A new tab keeps the plain href, which only fills the box.
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
+              router.push(startChatHandoff("/chat", bookPrompt, { agent: true }));
+            }}
             style={{ background: "var(--m-cream-2)", color: "var(--m-ink)", textDecoration: "none" }}
           >
             Ask Bo to book

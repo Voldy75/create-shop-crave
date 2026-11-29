@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { startChatHandoff } from "@/lib/chat-handoff";
 import { useEffect, useState } from "react";
 import { Search as SearchIcon, Mic, Bell, Flame } from "lucide-react";
 import { useUser } from "@/app/context/UserContext";
@@ -117,10 +118,11 @@ export default function MeshiHome() {
             }}
             onClick={() =>
               router.push(
-                "/m/chat?agent=1&q=" +
-                  encodeURIComponent(
-                    "Reorder my usual groceries from Swiggy Instamart using my go-to items. Confirm the cart before placing.",
-                  ),
+                startChatHandoff(
+                  "/m/chat",
+                  "Reorder my usual groceries from Swiggy Instamart using my go-to items. Confirm the cart before placing.",
+                  { agent: true },
+                ),
               )
             }
           >
@@ -152,7 +154,7 @@ export default function MeshiHome() {
                 key={label}
                 className={`mascot-tile ${tint}`}
                 style={{ padding: "10px 4px", border: "none" }}
-                onClick={() => router.push("/m/chat?q=" + encodeURIComponent(q))}
+                onClick={() => router.push(startChatHandoff("/m/chat", q))}
               >
                 <Mascot width={40} height={40} />
                 <span className="t-cap" style={{ color: "var(--m-ink)" }}>{label}</span>
@@ -173,7 +175,7 @@ export default function MeshiHome() {
                 key={p.name}
                 className={`duo ${p.duo} grow`}
                 style={{ height: 210, border: "none", padding: 0 }}
-                onClick={() => router.push("/m/chat?q=" + encodeURIComponent(p.name))}
+                onClick={() => router.push(startChatHandoff("/m/chat", p.name))}
               >
                 <div
                   className="imgfill"

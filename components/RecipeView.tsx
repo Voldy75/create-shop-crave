@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { startChatHandoff } from "@/lib/chat-handoff";
 import { useRouter } from "next/navigation";
 import { ShoppingCart, ChevronDown, Utensils, CalendarPlus, Bot, Flame, MapPinned, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -198,7 +199,7 @@ export function RecipeView({ data }: RecipeViewProps) {
                             style={{ flex: "1 1 160px", padding: "0 18px" }}
                             onClick={() => {
                                 const prompt = `I'd rather eat out than cook ${data.name}. Where near me serves something close?`;
-                                router.push(`/chat?q=${encodeURIComponent(prompt)}`);
+                                router.push(startChatHandoff("/chat", prompt));
                             }}
                             aria-label={`Find places serving something like ${data.name}`}
                         >

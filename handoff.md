@@ -45,7 +45,8 @@ Plan: `~/.claude/plans/hidden-booping-naur.md`. `feat/bo-agent` was merged into
 live for every user. Gates on the merge result: tsc, check:hex and `next build`
 pass; eslint's 23 errors all pre-date it on `main`. Post-deploy: `/`, `/chat`,
 `/m/chat`, `/api/flags` 200, no runtime errors. **Rollback:** `bo_agent` off in
-Admin → Flags hides Bo within ~60s; Vercel instant rollback to the PR #54
+Admin → Flags hides Bo within ~60s and chat is plain `/api/chat` (the old
+`/api/agent` is retired, 410); Vercel instant rollback to the PR #54
 deploy undoes the AI SDK 3 → 7 upgrade too. Bo work from now on branches
 from `main`. History: phases 1 and 2 are merged into `feat/bo-agent`,
 including the Agent/Chat switch (#48), smaller Gemini calls (#49), "cook it
@@ -1788,8 +1789,8 @@ Bo migrations are applied to dev only: `bo_food_profile_and_consent`,
      missing secret → nothing placed, request recorded once.
    - Merged: PR #41.
 6. Approval card — branch `bo/p2-approval-card`, merged as PR #42. With `bo_agent` on, the
-   existing agent entry (`/chat?agent=1`, `/m/chat?agent=1`) talks to
-   `/api/bo`; off, it is the old `/api/agent` untouched.
+   in-app agent buttons talk to `/api/bo`; off, chat is plain. (`?agent=1`
+   links and the old `/api/agent` are retired: see `lib/chat-handoff.ts`.)
    - `lib/bo/agent-client.ts`: transport that keeps the task id from
      `X-Bo-Task-Id` and sends it on every turn (also the automatic resend
      after a tap, `sendAutomaticallyWhen`); a new thread starts a new task.
@@ -1903,7 +1904,7 @@ Bo migrations are applied to dev only: `bo_food_profile_and_consent`,
       bottleneck for live testing — see item 14.
 13. "Bo can order on Swiggy" switch — under the message box on web and
     mobile chat, only when `bo_agent` is on. Replaces `?agent=1` as the way
-    in (the link still works: it turns the switch on for that visit). The
+    in (a link only fills the message box; only in-app buttons turn it on). The
     choice is remembered per device (`lib/bo/agent-mode.ts`, localStorage —
     a convenience, not a permission; the server gates are unchanged).
     Turning it on checks the Swiggy connection first and points to Connect
