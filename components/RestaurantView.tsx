@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { startChatHandoff } from "@/lib/chat-handoff";
 import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Star, Utensils, ExternalLink, Navigation, Bot, CalendarCheck, Map as MapIcon } from "lucide-react";
@@ -779,7 +780,7 @@ export function RestaurantView({ data }: RestaurantViewProps) {
                         <button
                             onClick={() => {
                                 const prompt = `Order ${data.dishName} for delivery via Swiggy Food. Pick a top-rated nearby restaurant.`;
-                                router.push(`/chat?agent=1&q=${encodeURIComponent(prompt)}`);
+                                router.push(startChatHandoff("/chat", prompt, { agent: true }));
                             }}
                             className="inline-flex items-center gap-1.5 brand-pill transition-colors"
                             /* a <button>, not an <a>, so its white text DID apply — and white on
@@ -792,7 +793,7 @@ export function RestaurantView({ data }: RestaurantViewProps) {
                         <button
                             onClick={() => {
                                 const prompt = `Book a DineOut table for 2 tonight near me. Find a top restaurant serving ${data.dishName}.`;
-                                router.push(`/chat?agent=1&q=${encodeURIComponent(prompt)}`);
+                                router.push(startChatHandoff("/chat", prompt, { agent: true }));
                             }}
                             className="inline-flex items-center gap-1.5 transition-colors"
                             style={{ fontSize: "12px", fontWeight: 700, padding: "8px 16px", borderRadius: "980px", background: "var(--m-cream-2)", color: "var(--m-ink)", border: "1px solid var(--m-ink-faint)" }}

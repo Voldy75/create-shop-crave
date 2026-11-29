@@ -123,7 +123,7 @@ export async function requireUser(): Promise<GuardResult | Response> {
  * zeroing quota, but every AI route SKIPS quota resolution entirely when the
  * caller supplies their own `apiKey` + `provider` (BYOK). Without this check a
  * restricted user simply pastes a free-tier Gemini key and carries on
- * generating -- including placing real orders through /api/agent, the highest
+ * generating -- including placing real orders through /api/bo, the highest
  * blast-radius surface in the app. Restriction has to bite on behaviour, not
  * just on subsidized spend.
  *

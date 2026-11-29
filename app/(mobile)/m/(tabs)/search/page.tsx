@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { startChatHandoff } from "@/lib/chat-handoff";
 import { useState } from "react";
 import { Search as SearchIcon } from "lucide-react";
 import { foodImage } from "@/lib/food-images";
@@ -39,7 +40,7 @@ export default function MobileDiscover() {
 
   const go = (query: string) => {
     if (!query.trim()) return;
-    router.push(`/m/chat?q=${encodeURIComponent(query.trim())}`);
+    router.push(startChatHandoff("/m/chat", query.trim()));
   };
 
   return (

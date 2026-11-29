@@ -23,7 +23,7 @@ const WATCH_BUDGET_MS = (maxDuration - 20) * 1000;
 
 /**
  * Bo, the autonomous food agent (Phase 2). Behind the bo_agent flag: off, this
- * route 404s and /api/agent + /api/chat behave exactly as before.
+ * route 404s and chat is plain /api/chat.
  *
  * One request = one turn of one TASK (lib/bo/tasks.ts). The first turn
  * creates the task and spends one unit of the daily task quota; later turns

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
+import { startChatHandoff } from "@/lib/chat-handoff";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Check, ExternalLink, History, Sparkles, Trash2 } from "lucide-react";
 import { getActiveRecipe, getBuyList, setBuyList } from "@/lib/mobile-handoff";
@@ -136,7 +137,7 @@ function CartPageInner() {
   const askBo = () => {
     if (recipeName) setBuyList({ recipeName, items: selected });
     record("agent");
-    router.push(`/chat?agent=1&q=${encodeURIComponent(agentPrompt)}`);
+    router.push(startChatHandoff("/chat", agentPrompt, { agent: true }));
   };
 
   if (!hydrated) return <div style={{ height: "100%", background: "var(--m-cream)" }} />;

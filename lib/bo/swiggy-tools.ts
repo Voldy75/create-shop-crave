@@ -79,7 +79,7 @@ export interface BoToolContext {
 
 function errorResult(err: unknown) {
   const msg = err instanceof Error ? err.message.slice(0, 200) : "tool_error";
-  // Same mapping as /api/agent: 401/419/-32001 = reconnect, 429/-32000 = busy.
+  // 401/419/-32001 = reconnect, 429/-32000 = busy.
   const auth = /401|419|-32001|unauth|expired|invalid_token|revoked/i.test(msg);
   const busy = /429|-32000|too many requests|rate.?limit/i.test(msg);
   return { error: auth ? "swiggy_reconnect_required" : busy ? "rate_limited" : "tool_error", message: msg };
@@ -98,8 +98,7 @@ async function readCart(meta: ToolMeta, orderArgs: Record<string, unknown>): Pro
 
 export async function buildBoTools(open: OpenServer[], ctx: BoToolContext) {
   const meta = new Map<string, ToolMeta>();
-  // The SDK's tool union does not survive a Record<> well; cast at the boundary
-  // as /api/agent does.
+  // The SDK's tool union does not survive a Record<> well; cast at the boundary.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const tools: Record<string, any> = {};
 
