@@ -46,8 +46,10 @@ live for every user. Gates on the merge result: tsc, check:hex and `next build`
 pass; eslint's 23 errors all pre-date it on `main`. Post-deploy: `/`, `/chat`,
 `/m/chat`, `/api/flags` 200, no runtime errors. **Rollback:** `bo_agent` off in
 Admin → Flags hides Bo within ~60s and chat is plain `/api/chat` (the old
-`/api/agent` is retired, 410); Vercel instant rollback to the PR #54
-deploy undoes the AI SDK 3 → 7 upgrade too. Bo work from now on branches
+`/api/agent` is retired, 410). **Do NOT use Vercel instant rollback to any
+deploy before PR #62 (`e9e2e9f`)**, the PR #54 deploy included: it brings back
+code that was deliberately retired, and older dependencies. If code must be
+undone, turn the flag off and ship a revert PR on top of `main`. Bo work from now on branches
 from `main`. History: phases 1 and 2 are merged into `feat/bo-agent`,
 including the Agent/Chat switch (#48), smaller Gemini calls (#49), "cook it
 yourself" (#50) and the task status strip (#51). Phase 3, payment
