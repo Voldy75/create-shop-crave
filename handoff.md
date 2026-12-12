@@ -45,8 +45,7 @@ HISTORICAL — the index directly below is the current picture.
    if you are reading it on `main`, #63 has merged.)
 
 **Next, in order:**
-1. Refresh #63 for the advisories published since it was opened, then merge it.
-   Until then production runs the old versions.
+1. Merge #63 if it is still open. Until then production runs the old versions.
 2. Swiggy error detection: `errorResult` in `lib/bo/swiggy-tools.ts` looks for
    "401" / "429" in the error text, but the MCP SDK's HTTP error text need not
    contain the status (seen with a local dummy server). Bo may then show a
@@ -457,17 +456,14 @@ map falls back on mobile and on localhost. Google Cloud Console allowlist fix, n
 
 **Current state (2026-12-12). The rest of this section is HISTORICAL.**
 
-- `main` (in production) still has the old versions: GitHub shows 125 open
-  alerts, 8 critical. The count includes alerts #63 already fixes.
-- **PR #63** took `npm audit` from 32 affected packages to 1 (zod) on
-  2026-11-29. On 2026-12-12 the same lockfile shows 5, because new advisories
-  were published:
-  - `cross-spawn` 7.0.6 (critical; via the MCP SDK, Capacitor CLI and ESLint),
-    `ws` (high; via supabase-js), `tar` (high, dev only) and `minimatch` (low,
-    dev only). All have in-range fixes. Reachability not checked.
-  - `zod` 3.25.76 (high): fixed only in 4.x. The app uses it to check AI
-    replies, not user input. The upgrade may change the schemas sent to the
-    model, so it needs its own PR.
+- **PR #63** took `npm audit` from 32 affected packages to 2, both high:
+  - `zod` 3.25.76: fixed only in 4.x. The app uses it to check AI replies, not
+    user input. The upgrade may change the schemas sent to the model, so it
+    needs its own PR.
+  - `tar` 7.5.24 (dev only, via `@capacitor/cli`): fixed only in 8.x, which
+    Capacitor 7's CLI does not accept. Goes away with a Capacitor major upgrade.
+    It is not part of the deployed site.
+- GitHub's alert count on `main` drops only after #63 merges.
 - Of the eight criticals open on 2026-11-29, only the two Capacitor ones looked
   reachable, and only in native builds.
 - **npm 10's `npm audit fix` / `npm update` crash on this lockfile**
