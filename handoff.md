@@ -1,10 +1,13 @@
 # Handoff — Crave & Create (web + mobile, unified)
 
-Last updated: 2026-11-09. Written for a session with zero prior context.
+Last updated: 2026-12-12. Written for a session with zero prior context.
 Supersedes the two separate handoffs that lived in the web and mobile repos.
 
 **Latest work (newest first), so a returning reader is not misled by the older
-sections below:** **Bo shipped to production on 2026-11-09** — `feat/bo-agent`
+sections below:** **PR #63 is open and not merged (checked 2026-12-12)** —
+dependency updates plus this handoff update. Before that, **PR #62 went live on
+2026-11-29** after a security audit. See "Since Bo shipped" just below.
+Before that: **Bo shipped to production on 2026-11-09** — `feat/bo-agent`
 merged into `main` as PR #60 (merge commit `4bd9608`) with `bo_agent` ON, so
 Bo is live for every user (see "Bo agent" and "Where Bo stands"). Before that:
 the four flows from `design/BRIEFS.md` shipped — WF10 web
@@ -15,6 +18,45 @@ web tree was rebuilt against the replaced web design file (w6a–w9e), Swiggy
 moved to Dynamic Client Registration, and dark-mode contrast was fixed on both
 trees. Anything below that frames "Phase 10" as the most recent work is
 HISTORICAL — the index directly below is the current picture.
+
+## Since Bo shipped (2026-11-29 to 2026-12-12)
+
+1. **Security audit of `main` at `02c2a83`** (2026-11-29). Local sandbox, dummy
+   data, production not contacted. The run is marked *incomplete*: reduced
+   process, and native projects, live settings and dependencies not covered.
+   **This repo is public, so the findings are not listed here.** Full report,
+   with fixes and order: `~/security-audit-skill/create-shop-crave/run-1/REPORT.md`
+   on the owner's machine. Keep it out of the repo, PRs and commits.
+2. **PR #62, merged and live 2026-11-29 (`e9e2e9f`).**
+   - `/api/agent` is retired (410). Ordering runs only through `/api/bo`.
+   - Chat URLs only fill the message box; they never send or pick agent mode.
+     In-app buttons send through `startChatHandoff` (`lib/chat-handoff.ts`): a
+     one-time, in-memory record. Use it for any new "ask Bo" button.
+   - Bo off, or flags not loading: chat is plain, and order buttons leave the
+     request in the box with a note.
+   - The send on arrival is deferred with `setTimeout` on purpose: `useChat`
+     stops the chat when StrictMode undoes the first mount, losing the message.
+   - Tested locally on web and mobile with AI calls stubbed (web with a
+     temporary fake user). Live, signed out: pages 200, `/api/agent` 410.
+     **Not tested:** a real signed-in chat or order since the change.
+3. **PR #63, open.** Next 16.4.6, MCP SDK 1.32.2, sharp 0.35.6, Capacitor
+   iOS/Android 7.6.11, in-range transitive updates. CI green, no conflicts.
+   Details and what is left: "Dependency advisories". (This text ships in #63:
+   if you are reading it on `main`, #63 has merged.)
+
+**Next, in order:**
+1. Refresh #63 for the advisories published since it was opened, then merge it.
+   Until then production runs the old versions.
+2. Swiggy error detection: `errorResult` in `lib/bo/swiggy-tools.ts` looks for
+   "401" / "429" in the error text, but the MCP SDK's HTTP error text need not
+   contain the status (seen with a local dummy server). Bo may then show a
+   generic error instead of "reconnect" or "busy". Check the error's `code` too.
+3. The remaining fixes in the private audit report, in its order. **Work
+   through it before any launch step in section A (A1, A4).**
+4. "Dine out", "Order via agent" and the DineOut button on cards INSIDE web chat
+   may do nothing: they navigate to `/chat`, which is already open and reads
+   the URL only on mount. Read from code, not tested; older than #62.
+5. zod 3 → 4, as its own PR, with a live AI check.
 
 ## Goal
 
@@ -35,7 +77,8 @@ the consolidated index directly below.
 Everything still to execute, most-blocking first. Each line points at the
 section with the detail; this list is a map, not the territory. When you finish
 something, update BOTH this index and the section it points to.
-**Refreshed 2026-10-08; re-verified against live systems 2026-10-24** —
+**Refreshed 2026-12-12 for Bo, the AI SDK and dependencies; the owner-side
+blockers (A) were last checked against live systems 2026-10-24** —
 items closed since the last refresh are listed at the end so nobody re-opens
 them.
 
@@ -82,7 +125,8 @@ admin and account APIs return 401. What the release did NOT turn on: checkout
 1. **Payment env vars** — the ONLY missing Vercel vars that block anything:
    `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `STRIPE_SECRET_KEY`,
    `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRO_PRICE_ID`. Without them checkout cannot
-   run; the rest of the site works. Other web vars were verified set on
+   run; the rest of the site works. **Work through the private audit
+   report first** ("Since Bo shipped"). Other web vars were verified set on
    2026-09-24. → "Blocked on you" §1.
 2. **Seed an admin** — `user_profiles.role = 'admin'` for your account (SQL in
    "Blocked on you" §1). No env var; do NOT set `NEXT_PUBLIC_ADMIN_EMAIL` (it
@@ -93,7 +137,8 @@ admin and account APIs return 401. What the release did NOT turn on: checkout
    the Simulator; Android's debug APK builds). Still needed: Apple + Play
    accounts, and running Android on an emulator/device. **Pin the Vercel alias
    FIRST** — the only irreversible step; every distributable build must
-   regenerate `ios/` and `android/` against it. → `MOBILE_SETUP.md`.
+   regenerate `ios/` and `android/` against it. After #63, run `npx cap sync`
+   and rebuild: the Capacitor security fix only takes effect in a new build. → `MOBILE_SETUP.md`.
 5. **Google Maps key** — HTTP-referrer-restricted to the web domain, so maps
    fall back on mobile and localhost. Cloud Console fix. → "Blocked on you" §5.
 6. **The old mobile Vercel project** names its Gemini key `GOOGLE_AI_API_KEY`;
@@ -113,8 +158,7 @@ admin and account APIs return 401. What the release did NOT turn on: checkout
    in `lib/billing.ts` is a TODO and `@revenuecat/purchases-capacitor` is not
    installed, so mobile cannot sell anything (compliant: the paywall collapses
    to BYOK). Blocked on A4 + store products + a device.
-9. **`ai` v3→v7 SDK upgrade** — deliberately deferred; needs a real account and
-   there is no test suite. → "The remaining 14" under Dependency advisories.
+9. ~~**`ai` v3→v7 SDK upgrade**~~ — **DONE**, shipped with Bo (#60, 2026-11-09).
 10. **6a animated splash** — native-shell asset, needs A4. (3a–3d / 1i
    restaurant ordering are out of scope by the design file's own note.)
 
@@ -143,11 +187,7 @@ admin and account APIs return 401. What the release did NOT turn on: checkout
 - **Mobile delete confirmation** — typed DELETE today; F10 drew Google
   re-auth. Switch only once native sign-in is verified on a device (A3 + A4).
   → "Phase 3 — F10".
-- **npm audit at 40 advisories** on 2026-10-24 (4 critical, 26 high,
-  7 moderate, 3 low) — up from 34 on 2026-10-03 and 14 before that, with NO
-  dependency change in between: these are newly published advisories against
-  what is already installed. Now worth a dedicated triage pass (start with the
-  4 critical) rather than waiting for item 9. → "Dependency advisories".
+- ~~npm audit triage~~ — done in PR #63 (open). → "Dependency advisories".
 
 **Closed since the last refresh — do not re-open**
 - 2026-10-24: service-role client fixed to never carry the user session
@@ -187,6 +227,8 @@ git status -sb && git log --oneline -5 origin/main
 
 **"Merged" is not "working."** Shipping put the code live; payments, Swiggy
 and native builds still need the blockers in the index.
+
+**HISTORICAL from here to the end of this section: #33 was merged 2026-10-11.**
 
 **There IS an open PR, [#33](https://github.com/Voldy75/create-shop-crave/pull/33),
 and it is now marked READY FOR REVIEW.** It was a draft for most of its life —
@@ -413,6 +455,28 @@ map falls back on mobile and on localhost. Google Cloud Console allowlist fix, n
 
 ## Dependency advisories
 
+**Current state (2026-12-12). The rest of this section is HISTORICAL.**
+
+- `main` (in production) still has the old versions: GitHub shows 125 open
+  alerts, 8 critical. The count includes alerts #63 already fixes.
+- **PR #63** took `npm audit` from 32 affected packages to 1 (zod) on
+  2026-11-29. On 2026-12-12 the same lockfile shows 5, because new advisories
+  were published:
+  - `cross-spawn` 7.0.6 (critical; via the MCP SDK, Capacitor CLI and ESLint),
+    `ws` (high; via supabase-js), `tar` (high, dev only) and `minimatch` (low,
+    dev only). All have in-range fixes. Reachability not checked.
+  - `zod` 3.25.76 (high): fixed only in 4.x. The app uses it to check AI
+    replies, not user input. The upgrade may change the schemas sent to the
+    model, so it needs its own PR.
+- Of the eight criticals open on 2026-11-29, only the two Capacitor ones looked
+  reachable, and only in native builds.
+- **npm 10's `npm audit fix` / `npm update` crash on this lockfile**
+  (`reading 'edgesOut'`). Use `npx npm@11 audit fix --package-lock-only
+  --ignore-scripts` in a folder holding only the two package files, copy the
+  lockfile back, then `npm ci`.
+- Lint with `npx eslint app components lib proxy.ts` (19 known errors). `eslint .`
+  crawls generated files under `.claude/worktrees` and takes many minutes.
+
 `npm audit` went **43 → 14** and the only CRITICAL is cleared. What changed and
 why is in the `chore(deps)` commit; the short version: **next 16.0.7 → 16.3.0**
 (33 advisories on its own — middleware/proxy bypasses, SSRF in Server Actions
@@ -439,7 +503,7 @@ looking at the unmerged `main` branch, npm audit dedupes by advisory on THIS
 branch. Expect the Dependabot number to drop sharply, but not to match, once
 this merges.
 
-### The remaining 14 — deliberately not attempted
+### The remaining 14 — deliberately not attempted (HISTORICAL: `ai` is on v7 since #60)
 
 All fourteen have a single root: **`ai` is at v3.4.7 and the fix is v7** — four
 majors. It is imported by six route files: `app/api/{chat,agent,coach,
@@ -2075,8 +2139,9 @@ Bo migrations are applied to dev only: `bo_food_profile_and_consent`,
     - **Not verified:** the card after a real Dineout booking (the reruns hit
       Gemini's daily quota); the link in the Uber app on a phone.
 
-**Where Bo stands (2026-11-09).** Items 1–19 are in production (#60, merged
-into `main` with `bo_agent` ON). Tested before the merge on the
+**Where Bo stands (2026-11-09; updated 2026-12-12).** Items 1–19 are in production (#60, merged
+into `main` with `bo_agent` ON; still ON 2026-12-12). #62 changed how chat links and buttons
+reach Bo (see "Since Bo shipped"). Nothing in the list below has been recorded as done since. Tested before the merge on the
 `feat/bo-agent` preview, which uses the production database: sign-in (the
 preview URL was added to production Supabase's redirect URLs) and Swiggy,
 connected on the production site because Swiggy allowlists only that
@@ -2097,7 +2162,8 @@ callback (and localhost), not preview URLs. In order, what is left:
 4. Owner signs in on dev, to see the web /chat recipe card and status strip;
    both were verified only on /m/chat (the dev session had expired).
 5. The open items of the list below (DPDP review, Swiggy DPA), now
-   post-launch; and the rollback drill was NOT run before the merge.
+   post-launch; and the rollback drill was NOT run before the merge. Roll back
+   only as described in the index at the top, never past #62.
 6. Production `GOOGLE_GENERATIVE_AI_API_KEY` may be free-tier (20 requests
    a day for everyone): check it in AI Studio.
 Optional afterwards: Phase 4 nudges, tracking pushes.
@@ -3317,9 +3383,7 @@ it alters the artboard colour, so it waits for a yes.
 ## What's actually next
 
 **SUPERSEDED (2026-10-08): the live to-do list is the consolidated index at
-the top of this file.** In short, the code left is IAP/RevenueCat (item 8), the
-`ai` SDK upgrade (item 9) and the 6a splash (item 10); everything else is a blocker
-(A), an unproven path (C) or a decision (D).
+the top of this file,** after the "Next, in order" list in "Since Bo shipped".
 
 Everything below this line is HISTORICAL context from the Phase 10 era. It is
 still accurate about what it describes, but it is NOT the live to-do list — the
