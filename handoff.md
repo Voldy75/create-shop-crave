@@ -46,10 +46,9 @@ HISTORICAL — the index directly below is the current picture.
 
 **Next, in order:**
 1. Merge #63 if it is still open. Until then production runs the old versions.
-2. Swiggy error detection: `errorResult` in `lib/bo/swiggy-tools.ts` looks for
-   "401" / "429" in the error text, but the MCP SDK's HTTP error text need not
-   contain the status (seen with a local dummy server). Bo may then show a
-   generic error instead of "reconnect" or "busy". Check the error's `code` too.
+2. ~~Swiggy error detection~~ — fixed on `fix/swiggy-error-detection`
+   (`lib/mcp/errors.ts`, run `npx vitest run lib/mcp`). Not yet seen in the live
+   app with a Swiggy login that has really expired.
 3. The remaining fixes in the private audit report, in its order. **Work
    through it before any launch step in section A (A1, A4).**
 4. "Dine out", "Order via agent" and the DineOut button on cards INSIDE web chat

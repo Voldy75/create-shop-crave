@@ -29,6 +29,7 @@
 import { jsonSchema, tool, type ToolApprovalStatus } from "ai";
 import type { OpenServer } from "@/lib/mcp/client";
 import { toolAllowed } from "@/lib/mcp/client";
+import { mcpErrorKind } from "@/lib/mcp/errors";
 import { sanitizeToolSchema } from "@/lib/mcp/schema";
 import { decide, PLACES_ORDER, type ToolDecision } from "@/lib/bo/policy";
 import { bookingSummary, cartBill, cartFingerprint, cartJson, cartLooksEmpty, cartSummary, resultText, type CartBill } from "@/lib/bo/approval";
@@ -77,12 +78,12 @@ export interface BoToolContext {
   onPaymentPending?: () => void;
 }
 
+/** The names the system prompt (ERRORS) and the step trace know. */
+const ERROR_CODE = { reconnect: "swiggy_reconnect_required", busy: "rate_limited", error: "tool_error" } as const;
+
 function errorResult(err: unknown) {
   const msg = err instanceof Error ? err.message.slice(0, 200) : "tool_error";
-  // 401/419/-32001 = reconnect, 429/-32000 = busy.
-  const auth = /401|419|-32001|unauth|expired|invalid_token|revoked/i.test(msg);
-  const busy = /429|-32000|too many requests|rate.?limit/i.test(msg);
-  return { error: auth ? "swiggy_reconnect_required" : busy ? "rate_limited" : "tool_error", message: msg };
+  return { error: ERROR_CODE[mcpErrorKind(err)], message: msg };
 }
 
 /** The live cart. Food's get_food_cart REQUIRES the delivery addressId (it
@@ -235,7 +236,8 @@ export async function buildBoTools(open: OpenServer[], ctx: BoToolContext) {
         ({ text, bill } = await readCart(m, args));
       } catch (err) {
         console.error(`bo[${logId(ctx.userId)}] cart read for approval failed:`, err instanceof Error ? err.message.slice(0, 200) : err);
-        return { type: "denied", reason: "Could not read the Swiggy cart to show it to the user. Try again." };
+        const kind = mcpErrorKind(err);
+        return { type: "denied", reason: kind === "error" ? "Could not read the Swiggy cart to show it to the user. Try again." : ERROR_CODE[kind] };
       }
       if (cartLooksEmpty(text, bill)) return { type: "denied", reason: "The Swiggy cart is empty. Add items first." };
       summary = bill ? "" : cartSummary(text);

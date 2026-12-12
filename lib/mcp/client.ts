@@ -36,11 +36,13 @@ export async function connectServer(server: McpServer, accessToken: string): Pro
 /**
  * Open every enabled endpoint for one provider. Individual failures are logged
  * and skipped rather than aborting the batch — one dead endpoint should not
- * take down the others.
+ * take down the others. `onError` hears about each, so a caller left with
+ * nothing open can say why.
  */
 export async function connectProvider(
   providerId: string,
-  accessToken: string
+  accessToken: string,
+  onError?: (err: unknown) => void
 ): Promise<OpenServer[]> {
   const servers = await serversFor(providerId);
   const out: OpenServer[] = [];
@@ -57,6 +59,7 @@ export async function connectProvider(
           client,
         });
       } catch (err) {
+        onError?.(err);
         console.error(
           `connectServer(${providerId}/${server.serviceKey}) failed:`,
           err instanceof Error ? err.message.slice(0, 200) : err
