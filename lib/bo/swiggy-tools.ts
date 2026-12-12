@@ -5,15 +5,18 @@
  *
  * HOW AN ORDER IS PROTECTED (end to end):
  *   1. The model calls place_food_order / checkout / book_table / create_cart.
- *   2. toolApproval answers "user-approval". For a cart order it first reads
- *      the LIVE cart from Swiggy: the card shows Swiggy's own bill text, and a
- *      fingerprint of it is stored on the task (approval_requested event).
+ *   2. toolApproval answers "user-approval". It first reads what the user will
+ *      approve from Swiggy (the live cart and the saved address, or the table's
+ *      restaurant, time and price): the card shows that, and a fingerprint of it
+ *      is stored on the task (approval_requested event). If anything the user
+ *      needs to see is missing, or the event cannot be stored, there is no card.
  *   3. The SDK signs the request with BO_APPROVAL_SECRET (HMAC). The client
  *      can only answer it; a forged, edited or unsigned approval is rejected
  *      by the SDK before execute ever runs (proved in the Phase 2 prototype).
  *   4. On the user's tap the next request carries the signed approval;
- *      execute re-reads the cart and refuses with cart_changed unless it
- *      still matches the fingerprint the user saw.
+ *      execute reads it all again and refuses unless it still matches the
+ *      fingerprint the user saw. An answer whose request was not recorded on
+ *      THIS task is refused: there is nothing to compare it with.
  * Without BO_APPROVAL_SECRET nothing that needs approval can run at all.
  *
  * Swiggy payloads are returned to the model but never stored: events keep
@@ -32,7 +35,7 @@ import { toolAllowed } from "@/lib/mcp/client";
 import { mcpErrorKind } from "@/lib/mcp/errors";
 import { sanitizeToolSchema } from "@/lib/mcp/schema";
 import { decide, PLACES_ORDER, type ToolDecision } from "@/lib/bo/policy";
-import { bookingSummary, cartBill, cartFingerprint, cartJson, cartLooksEmpty, cartSummary, resultText, type CartBill } from "@/lib/bo/approval";
+import { bookingSummary, cartBill, cartFingerprint, cartJson, cartLooksEmpty, cartSummary, hash, resultText, savedAddress, slotDate, type CartBill } from "@/lib/bo/approval";
 import { addTaskEvent, findApprovalRequest, getTask, logId, updateTask, type TaskMode } from "@/lib/bo/tasks";
 import { compactToolResult } from "@/lib/bo/trim";
 import { paymentLink, paymentShape, pendingPayment } from "@/lib/bo/follow";
@@ -86,16 +89,72 @@ function errorResult(err: unknown) {
   return { error: ERROR_CODE[mcpErrorKind(err)], message: msg };
 }
 
-/** The live cart. Food's get_food_cart REQUIRES the delivery addressId (it
- *  prices delivery from it) — the same one the order tool was called with;
- *  Instamart's get_cart takes no arguments. */
-async function readCart(meta: ToolMeta, orderArgs: Record<string, unknown>): Promise<{ text: string; bill: CartBill | null }> {
-  const name = CART_TOOL[meta.service];
-  const args = meta.service === "food" && typeof orderArgs.addressId === "string" ? { addressId: orderArgs.addressId } : {};
-  const r = await meta.open.client.callTool({ name, arguments: args });
-  const text = resultText(r);
-  return { text, bill: cartBill(cartJson(r, text)) };
+type Args = Record<string, unknown>;
+/** What the card shows and what proves it has not changed, or why there can be no card. */
+type Approvable = { summary: string; bill: CartBill | null; fingerprint: string } | { refuse: string };
+
+/** The saved address the order tool was given, from Swiggy's own list. */
+async function readAddress(meta: ToolMeta, addressId: string): Promise<{ address: string | null; listed: boolean }> {
+  let listed = false;
+  for (let page = 1; page <= 5; page++) {
+    const text = resultText(await meta.open.client.callTool({ name: "get_addresses", arguments: page > 1 ? { page } : {} }));
+    const found = savedAddress(text, addressId);
+    listed ||= found.listed;
+    if (found.address || page >= Number(text.match(/page \d+ of (\d+)/i)?.[1] ?? 1)) return { address: found.address, listed };
+  }
+  return { address: null, listed };
 }
+
+/** Food's get_food_cart REQUIRES the delivery addressId (it prices delivery
+ *  from it) — the same one the order tool was called with; Instamart's
+ *  get_cart takes no arguments. */
+async function readOrder(meta: ToolMeta, args: Args): Promise<Approvable> {
+  const addressId = typeof args.addressId === "string" ? args.addressId : "";
+  const [r, ship] = await Promise.all([
+    meta.open.client.callTool({ name: CART_TOOL[meta.service], arguments: meta.service === "food" && addressId ? { addressId } : {} }),
+    readAddress(meta, addressId),
+  ]);
+  const text = resultText(r);
+  const bill = cartBill(cartJson(r, text));
+  if (cartLooksEmpty(text, bill)) return { refuse: "The Swiggy cart is empty. Add items first." };
+  if (ship.listed && !ship.address) return { refuse: "That addressId is not one of the user's saved Swiggy addresses. Call get_addresses and use one from the list." };
+  // Swiggy's list in a format we cannot read: the cart's own address will do.
+  const deliverTo = ship.address ?? bill?.deliverTo ?? null;
+  if (!deliverTo) return { refuse: "Could not read the delivery address to show it to the user. Try again." };
+  // Never ask for approval of a bill the user cannot see.
+  const summary = bill ? "" : cartSummary(text);
+  if (bill ? !bill.toPay : !/₹\s?\d/.test(summary)) return { refuse: "Could not read Swiggy's bill to show it to the user. Try again." };
+  return {
+    summary: bill ? "" : `Deliver to ${deliverTo}\n\n${summary}`,
+    bill: bill && { ...bill, deliverTo },
+    fingerprint: cartFingerprint(text, bill, deliverTo),
+  };
+}
+
+async function readBooking(meta: ToolMeta, args: Args): Promise<Approvable> {
+  const { restaurantId, latitude, longitude } = args;
+  const date = slotDate(args.reservationTime);
+  const at = { restaurantId, latitude, longitude };
+  const [details, slots] = await Promise.all([
+    meta.open.client.callTool({ name: "get_restaurant_details", arguments: at }),
+    date ? meta.open.client.callTool({ name: "get_available_slots", arguments: { ...at, date } }) : null,
+  ]);
+  const b = bookingSummary(meta.bare, args, details, slots);
+  return "refuse" in b ? b : { summary: b.summary, bill: null, fingerprint: hash(b.summary) };
+}
+
+/** Everything the user has to see before saying yes, read from Swiggy now. */
+const readApprovable = (meta: ToolMeta, args: Args) =>
+  PLACES_ORDER.has(`${meta.service}.${meta.bare}`) ? readOrder(meta, args) : readBooking(meta, args);
+
+/** Is this tool call already in the conversation, i.e. is this the user's answer to its card? */
+const alreadyAsked = (messages: ReadonlyArray<{ role: string; content: unknown }>, toolCallId: string) =>
+  messages.some(
+    (m) =>
+      m.role === "assistant" &&
+      Array.isArray(m.content) &&
+      m.content.some((c: { type?: string; toolCallId?: string }) => c.type === "tool-call" && c.toolCallId === toolCallId)
+  );
 
 export async function buildBoTools(open: OpenServer[], ctx: BoToolContext) {
   const meta = new Map<string, ToolMeta>();
@@ -124,24 +183,25 @@ export async function buildBoTools(open: OpenServer[], ctx: BoToolContext) {
 
           if (m.decision.kind === "approve") {
             // Reaching execute means the SDK verified a signed user approval.
-            if (PLACES_ORDER.has(key)) {
-              const approved = (await findApprovalRequest(ctx.userId, ctx.taskId, toolCallId))?.fingerprint;
-              if (!approved) return { aborted: true, reason: "not_approved" };
-              let now: string;
-              try {
-                const cart = await readCart(m, args);
-                now = cartFingerprint(cart.text, cart.bill);
-              } catch (err) {
-                return errorResult(err);
-              }
-              if (now !== approved) {
-                await addTaskEvent(ctx.userId, ctx.taskId, "error", { tool: key, summary: "cart_changed" });
-                return {
-                  aborted: true,
-                  reason: "cart_changed",
-                  note: "The cart changed after the user approved it. Nothing was ordered. Show the new cart and ask again.",
-                };
-              }
+            const approved = (await findApprovalRequest(ctx.userId, ctx.taskId, toolCallId))?.fingerprint;
+            if (!approved) return { aborted: true, reason: "not_approved" };
+            let now: Approvable;
+            try {
+              now = await readApprovable(m, args);
+            } catch (err) {
+              return errorResult(err);
+            }
+            if ("refuse" in now || now.fingerprint !== approved) {
+              const order = PLACES_ORDER.has(key);
+              const reason = order ? "cart_changed" : "booking_changed";
+              await addTaskEvent(ctx.userId, ctx.taskId, "error", { tool: key, summary: reason });
+              return {
+                aborted: true,
+                reason,
+                note: order
+                  ? "The cart or the address changed after the user approved it. Nothing was ordered. Show the new cart and ask again."
+                  : "The table's details or price changed after the user approved them. Nothing was booked. Check the slots and ask again.",
+              };
             }
             await addTaskEvent(ctx.userId, ctx.taskId, "approval_granted", { tool: key, data: { toolCallId } });
             await updateTask(ctx.userId, ctx.taskId, { status: "executing" }).catch(() => {});
@@ -196,8 +256,10 @@ export async function buildBoTools(open: OpenServer[], ctx: BoToolContext) {
 
   const toolApproval = async ({
     toolCall,
+    messages,
   }: {
     toolCall: { toolName: string; toolCallId: string; input: unknown };
+    messages: ReadonlyArray<{ role: string; content: unknown }>;
   }): Promise<ToolApprovalStatus> => {
     const m = meta.get(toolCall.toolName);
     if (!m) return { type: "denied", reason: "Unknown tool." };
@@ -226,33 +288,30 @@ export async function buildBoTools(open: OpenServer[], ctx: BoToolContext) {
       return { type: "denied", reason: "Could not check this approval. Try again." };
     }
 
-    let summary = "";
-    let bill: CartBill | null = null;
-    let fingerprint: string | null = null;
-
-    if (PLACES_ORDER.has(key)) {
-      let text: string;
-      try {
-        ({ text, bill } = await readCart(m, args));
-      } catch (err) {
-        console.error(`bo[${logId(ctx.userId)}] cart read for approval failed:`, err instanceof Error ? err.message.slice(0, 200) : err);
-        const kind = mcpErrorKind(err);
-        return { type: "denied", reason: kind === "error" ? "Could not read the Swiggy cart to show it to the user. Try again." : ERROR_CODE[kind] };
-      }
-      if (cartLooksEmpty(text, bill)) return { type: "denied", reason: "The Swiggy cart is empty. Add items first." };
-      summary = bill ? "" : cartSummary(text);
-      // Never ask for approval of a bill the user cannot see.
-      if (!bill && !/₹\s?\d/.test(summary)) return { type: "denied", reason: "Could not read Swiggy's bill to show it to the user. Try again." };
-      fingerprint = cartFingerprint(text, bill);
-    } else if (key === "dineout.book_table") {
-      summary = bookingSummary(args);
+    // Answered, but never recorded on this task (the write failed, or the card
+    // is from another task): recording it now would approve today's cart, not
+    // the one on the card.
+    if (alreadyAsked(messages, toolCall.toolCallId)) {
+      return { type: "denied", reason: "Not the user's choice: this card is out of date, so nothing was placed. Check the current details and call the tool again for a new card." };
     }
 
-    await addTaskEvent(ctx.userId, ctx.taskId, "approval_requested", {
+    let shown: Approvable;
+    try {
+      shown = await readApprovable(m, args);
+    } catch (err) {
+      console.error(`bo[${logId(ctx.userId)}] read for approval failed:`, err instanceof Error ? err.message.slice(0, 200) : err);
+      const kind = mcpErrorKind(err);
+      return { type: "denied", reason: kind === "error" ? "Could not read the details from Swiggy to show them to the user. Try again." : ERROR_CODE[kind] };
+    }
+    if ("refuse" in shown) return { type: "denied", reason: shown.refuse };
+    const { summary, bill, fingerprint } = shown;
+
+    const recorded = await addTaskEvent(ctx.userId, ctx.taskId, "approval_requested", {
       tool: key,
       summary: m.decision.action,
-      data: { toolCallId: toolCall.toolCallId, ...(fingerprint ? { fingerprint } : {}) },
+      data: { toolCallId: toolCall.toolCallId, fingerprint },
     });
+    if (!recorded) return { type: "denied", reason: "Could not save this approval. Nothing was placed. Try again." };
     await updateTask(ctx.userId, ctx.taskId, {
       status: "awaiting_approval",
       ...(MODE_FOR[m.service] ? { mode: MODE_FOR[m.service] } : {}),

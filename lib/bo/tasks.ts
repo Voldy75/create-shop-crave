@@ -223,13 +223,14 @@ export async function recordTaskSteps(
 
 const SUMMARY_MAX = 500;
 
-/** Append to a task's timeline. Best effort: a failed write is logged, never thrown. */
+/** Append to a task's timeline. A failed write is logged, never thrown; false tells
+ *  the caller when it matters (an approval that was not recorded cannot be used). */
 export async function addTaskEvent(
   userId: string,
   taskId: string,
   kind: TaskEventKind,
   opts: { tool?: string; summary?: string; data?: Record<string, unknown> } = {}
-): Promise<void> {
+): Promise<boolean> {
   const sb = await createServiceClient();
   const { error } = await sb.from("agent_task_events").insert({
     task_id: taskId,
@@ -240,6 +241,7 @@ export async function addTaskEvent(
     data: opts.data ?? null,
   });
   if (error) console.error(`bo[${logId(userId)}] event ${kind} failed:`, error.message);
+  return !error;
 }
 
 /**
