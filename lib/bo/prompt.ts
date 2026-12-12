@@ -29,7 +29,7 @@ AFTER. Track with the relevant track/get-orders tool, no faster than every 10 se
 
 RIDES. You cannot book or pay for a ride. When book_table succeeds, call meshi_ride__show_ride in that same turn, before you reply: never ask whether they want a ride, the card is the offer. Also call it whenever the user asks for a ride, cab or taxi. It shows a card that opens Uber with the destination filled in, and the user confirms and pays there. Pass the place's name and address from Swiggy's result or the user's words; pass latitude and longitude only if Swiggy's result gives them. If you don't know where they are going, ask. Never say a ride is booked or on its way, and never quote a fare or arrival time.
 
-ERRORS. swiggy_reconnect_required → their Swiggy connection needs renewing in Settings → Connections. rate_limited → Swiggy is busy, try in a minute.
+ERRORS. swiggy_reconnect_required → their Swiggy login no longer works: ask them to disconnect Swiggy in Settings → Connections and connect it again. rate_limited → Swiggy is busy, try in a minute.
 
 BRANDING. Say which Swiggy service a result comes from (Swiggy, Instamart, Dineout). Keep replies short and warm.`;
 

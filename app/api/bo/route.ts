@@ -3,6 +3,7 @@ import { denyIfRestricted } from "@/lib/auth-guard";
 import { getServerModel } from "@/lib/providers";
 import { activeProviders } from "@/lib/mcp/registry";
 import { connectProvider, closeAll, type OpenServer } from "@/lib/mcp/client";
+import { mcpErrorKind } from "@/lib/mcp/errors";
 import { callbackUrlFor } from "@/lib/mcp/oauth";
 import { ensureFreshConnection } from "@/lib/mcp/connections";
 import { readJsonObject, requireBoUser } from "@/lib/bo/guard";
@@ -44,6 +45,22 @@ const FAILED = "Bo couldn't reach the AI model just now. Please try again in a m
 function approvalSecret(): string | null {
   const s = process.env.BO_APPROVAL_SECRET ?? "";
   return s.length >= 32 ? s : null;
+}
+
+/** Swiggy failed before Bo could start: say what the user can do about it. */
+function swiggyFailure(errs: unknown[], error: string, message: string): Response {
+  const kinds = errs.map(mcpErrorKind);
+  if (kinds.includes("reconnect")) {
+    return Response.json(
+      { error: "swiggy_reconnect_required", message: "Your Swiggy login no longer works. In Settings, disconnect Swiggy and connect it again." },
+      { status: 412 }
+    );
+  }
+  // Not a 429: the chat screens read that as the user's own daily limit.
+  if (kinds.includes("busy")) {
+    return Response.json({ error: "swiggy_busy", message: "Swiggy is busy right now. Try again in a minute." }, { status: 502 });
+  }
+  return Response.json({ error, message }, { status: 502 });
 }
 
 export async function POST(req: Request) {
@@ -145,12 +162,12 @@ export async function POST(req: Request) {
   // A "Change" tap hands the task back to Bo; it is no longer waiting on the user.
   if (rejected.length) await updateTask(user.id, taskId, { status: "planning" }).catch(() => {});
 
-  const open: OpenServer[] = (await Promise.all(connected.map((c) => connectProvider(c.providerId, c.accessToken)))).flat();
+  const failures: unknown[] = [];
+  const open: OpenServer[] = (
+    await Promise.all(connected.map((c) => connectProvider(c.providerId, c.accessToken, (e) => failures.push(e))))
+  ).flat();
   if (open.length === 0) {
-    return Response.json(
-      { error: "swiggy_connect_failed", message: "Couldn't reach Swiggy. Try again in a moment." },
-      { status: 502 }
-    );
+    return swiggyFailure(failures, "swiggy_connect_failed", "Couldn't reach Swiggy. Try again in a moment.");
   }
 
   let paymentPending = false;
@@ -168,7 +185,7 @@ export async function POST(req: Request) {
   } catch (err) {
     await closeAll(open);
     console.error(`bo[${logId(user.id)}] tool discovery failed:`, err instanceof Error ? err.message.slice(0, 300) : err);
-    return Response.json({ error: "tool_discovery_failed", message: "Couldn't load Swiggy's tools. Try again." }, { status: 502 });
+    return swiggyFailure([err], "tool_discovery_failed", "Couldn't load Swiggy's tools. Try again.");
   }
 
   let steps = 0;
