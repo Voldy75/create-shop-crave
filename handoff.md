@@ -46,11 +46,22 @@ HISTORICAL — the index directly below is the current picture.
 
 **Next, in order:**
 1. Merge #63 if it is still open. Until then production runs the old versions.
-2. ~~Swiggy error detection~~ — fixed on `fix/swiggy-error-detection`
+2. ~~Swiggy error detection~~ — PR #65, live 2026-12-12
    (`lib/mcp/errors.ts`, run `npx vitest run lib/mcp`). Not yet seen in the live
    app with a Swiggy login that has really expired.
 3. The remaining fixes in the private audit report, in its order. **Work
-   through it before any launch step in section A (A1, A4).**
+   through it before any launch step in section A (A1, A4).** Its two approval
+   card items are done on `fix/bo-approval-details` (test:
+   `npx vitest run lib/bo`):
+   - The card's facts are read from Swiggy, never from Bo: the saved address the
+     order goes to, and for Dineout the restaurant, time, deal and price
+     (`get_available_slots` sends its slots only in `_meta`). All of it is read
+     again before placing; any change, or an approval not recorded on this
+     task, means nothing is placed and Bo asks again.
+   - A Swiggy write tool not listed in `lib/bo/policy.ts` is now refused.
+   - Dineout bill payment (`cartType: DINEOUT`) is refused.
+   - **Not verified live:** any card after this change. Check one Instamart,
+     one Food and one free Dineout card, tapping Change.
 4. "Dine out", "Order via agent" and the DineOut button on cards INSIDE web chat
    may do nothing: they navigate to `/chat`, which is already open and reads
    the URL only on mount. Read from code, not tested; older than #62.
@@ -1826,7 +1837,7 @@ Bo migrations are applied to dev only: `bo_food_profile_and_consent`,
      (`place_food_order`, `checkout`, `book_table`, Dineout `create_cart`)
      need the user's tap; cart edits + `confirm_order` run; address
      create/delete and `report_error` are never offered; any OTHER tool runs
-     only if Swiggy marks it read-only, else it needs a tap.
+     only if Swiggy marks it read-only, else it is refused (since 2026-12-12).
    - `lib/bo/swiggy-tools.ts`: AI SDK 7 `toolApproval` +
      `experimental_toolApprovalSecret` (`BO_APPROVAL_SECRET`, ≥32 chars;
      unset = Bo cannot order or book at all). The approval reason is JSON

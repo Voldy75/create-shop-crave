@@ -12,9 +12,10 @@
  *   summary      fallback text when a cart has no JSON: Swiggy's text with
  *                the model instructions dropped.
  *   fingerprint  a hash over the parts that matter for money — every ₹ amount,
- *                every id, every quantity — in order. ETAs, greetings and
+ *                every id, every quantity — in order, and the address. ETAs, greetings and
  *                offer copy can change between the tap and the order without
- *                a false alarm; a changed item, quantity, fee or total cannot.
+ *                a false alarm; a changed item, quantity, fee, total or address
+ *                cannot. A booking's fingerprint is over its whole card text.
  *
  * The fingerprint is stored with the approval request (agent_task_events) and
  * re-checked against a FRESH cart immediately before the order is placed. If
@@ -33,8 +34,13 @@ export interface CartBill {
   items: { name: string; variant?: string; qty: number; price?: string; mrp?: string; available: boolean }[];
   lines: { label: string; value: string }[];
   toPay: { label: string; value: string } | null;
-  /** "Work · B17, Mumbai" — the saved address's label and area, nothing finer. */
+  /** The restaurant, when Swiggy names it on the cart. */
+  from?: string;
+  /** Where the order goes. From cartBill: the cart's own address; the card gets
+   *  the saved address the order tool was given (lib/bo/swiggy-tools.ts). */
   deliverTo: string | null;
+  /** "40-45 mins". Changes on its own, so it is not in the fingerprint. */
+  eta?: string;
 }
 
 /** Text content of an MCP tool result. */
@@ -66,6 +72,7 @@ const str = (v: unknown): string | undefined =>
   typeof v === "string" && v.trim() ? v.trim() : typeof v === "number" && Number.isFinite(v) ? String(v) : undefined;
 const pick = (o: Record<string, unknown>, keys: string[]) => keys.map((k) => str(o[k])).find((v) => v !== undefined);
 const rupees = (v: string | undefined) => (v === undefined ? undefined : /₹/.test(v) ? v : `₹${v}`);
+const trimIndia = (v: string) => v.replace(/,\s*India\.?(\s*\(.*\))?$/, "").trim();
 const titleCase = (v: string) => v.charAt(0).toUpperCase() + v.slice(1).toLowerCase();
 
 /**
@@ -137,16 +144,22 @@ export function cartBill(input: Record<string, unknown> | null): CartBill | null
   const addr = (cart.selectedAddressDetails ?? cart.address ?? null) as Record<string, unknown> | null;
   const label = addr ? str(addr.annotation) ?? str(addr.category) : undefined;
   const where = addr ? [str(addr.area), str(addr.city)].filter(Boolean).join(", ") : "";
+  const restaurant = cart.restaurant as Record<string, unknown> | undefined;
+  let eta: string | undefined;
   let deliverTo = label || where ? [label && titleCase(label), where].filter(Boolean).join(" · ") : null;
   if (!deliverTo) {
     // Food: "40-45 mins to <Name>: <address>". Keep the ETA and address,
     // drop the name; the user approves where it goes, as Swiggy asks.
-    const sub = str((cart.restaurant as Record<string, unknown> | undefined)?.deliverySubtitle);
+    const sub = str(restaurant?.deliverySubtitle);
     const m = sub?.match(/^(.*?)\s+to\s+(?:[^:]{1,60}:\s*)?(.+)$/);
-    if (m) deliverTo = `${m[2].replace(/,\s*India\.?(\s*\(.*\))?$/, "").trim()} · ${m[1]}`;
+    if (m) {
+      deliverTo = trimIndia(m[2]);
+      eta = m[1];
+    }
   }
+  const from = str(restaurant?.name);
 
-  return { items, lines, toPay, deliverTo };
+  return { items, lines, toPay, deliverTo, ...(from ? { from } : {}), ...(eta ? { eta } : {}) };
 }
 
 export function cartSummary(text: string): string {
@@ -166,15 +179,16 @@ const MONEY = /₹\s?([\d,]+(?:\.\d+)?)/g;
 const IDS = /\bID:\s*([\w-]+)/gi;
 const QTY = /(?:\bqty|\bquantity|×|\bx)\s*:?\s*(\d+)/gi;
 
-/** Over the bill when Swiggy sent one (names, quantities, every amount),
- *  else over the ₹ amounts, ids and quantities in the text. Both reads of a
- *  cart (at the request and before placing) take the same path. */
-export function cartFingerprint(text: string, bill: CartBill | null = null): string {
+/** Over the bill when Swiggy sent one (names, quantities, every amount, the
+ *  cart's address), else over the ₹ amounts, ids and quantities in the text,
+ *  plus where the order goes. Both reads of a cart (at the request and before
+ *  placing) take the same path. */
+export function cartFingerprint(text: string, bill: CartBill | null = null, shipTo: string | null = null): string {
   const grab = (re: RegExp) => Array.from(text.matchAll(re), (m) => m[1].replace(/,/g, ""));
   const basis = bill
-    ? JSON.stringify([bill.items.map((i) => [i.name, i.variant, i.qty, i.price]), bill.lines, bill.toPay])
-    : [grab(MONEY).join(","), grab(IDS).join(","), grab(QTY).join(",")].join("|");
-  return createHash("sha256").update(basis).digest("hex").slice(0, 32);
+    ? JSON.stringify([bill.items.map((i) => [i.name, i.variant, i.qty, i.price]), bill.lines, bill.toPay, bill.deliverTo, shipTo])
+    : [grab(MONEY).join(","), grab(IDS).join(","), grab(QTY).join(","), shipTo ?? ""].join("|");
+  return hash(basis);
 }
 
 /** An empty or unreadable cart cannot be approved. */
@@ -185,22 +199,82 @@ export function cartLooksEmpty(text: string, bill: CartBill | null = null): bool
 }
 
 /**
- * The approval card text for a Dineout booking — there is no cart to read,
- * so the summary is built from the slot Bo picked. Only fields the user
- * needs to recognise the booking; no coordinates. No fingerprint is needed:
- * every booking detail is in the tool input, which the approval signature
- * already covers (a changed input fails verification).
+ * The saved address an order goes to, from Swiggy's get_addresses listing:
+ * "1. [Work] <Name>: <address> (ID: <id>)". The name is dropped. `listed` says
+ * whether the text held any address at all, so "not one of the user's" can be
+ * told from "Swiggy changed the format".
  */
-export function bookingSummary(args: Record<string, unknown>): string {
-  const when =
-    typeof args.reservationTime === "number"
-      ? new Date(args.reservationTime * (args.reservationTime < 1e12 ? 1000 : 1)).toLocaleString("en-IN", {
-          timeZone: "Asia/Kolkata",
-          dateStyle: "medium",
-          timeStyle: "short",
-        })
-      : "the chosen time";
-  const guests = typeof args.guestCount === "number" ? args.guestCount : "?";
-  const paid = args.paymentMethod === "UPI" ? " — paid deal, pay in your UPI app" : "";
-  return `Table for ${guests} at ${when}${paid}.`;
+export function savedAddress(text: string, addressId: string): { address: string | null; listed: boolean } {
+  const rows = Array.from(text.matchAll(/^\s*\d+\.\s*\[([^\]]*)\]\s*(?:[^:\n]{1,60}:\s*)?(.+?)\s*\(ID:\s*(\S+?)\)\s*$/gm));
+  const row = rows.find((r) => r[3] === addressId);
+  return { address: row ? [row[1].trim(), trimIndia(row[2])].filter(Boolean).join(" · ") : null, listed: rows.length > 0 };
+}
+
+/** The India calendar date (YYYY-MM-DD) of a slot, as get_available_slots takes it. */
+export function slotDate(reservationTime: unknown): string | null {
+  const at = slotMs(reservationTime);
+  return at === null ? null : new Date(at).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+function slotMs(v: unknown): number | null {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n * (n < 1e12 ? 1000 : 1) : null;
+}
+
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+/**
+ * The approval card text for a Dineout table or paid deal: restaurant, address,
+ * time, guests, deal and price. Bo only picks ids; every fact here is read from
+ * Swiggy (get_restaurant_details, and get_available_slots, whose slots come in
+ * `_meta`), so a wrong or planted id shows up as the wrong place on the card.
+ * `refuse` says why there is nothing safe to approve.
+ */
+export function bookingSummary(
+  tool: string,
+  args: Record<string, unknown>,
+  details: unknown,
+  slotsResult: unknown
+): { summary: string } | { refuse: string } {
+  if (args.cartType === "DINEOUT") return { refuse: "Bo cannot pay restaurant bills. The user can do that in the Swiggy Dineout app." };
+  const place = obj(cartJson(details)?.restaurant);
+  const name = str(place.name);
+  const where = (str(place.address) ?? str(place.locality))?.replace(/^[\d.]+\s*k?m\s*•\s*/i, "");
+  const at = slotMs(args.reservationTime);
+  const guests = Number(args.guestCount);
+  if (!name || !where || at === null || !(guests > 0)) {
+    return { refuse: "Could not read this restaurant, time or guest count from Swiggy to show the user. Check them and try again." };
+  }
+
+  const paid = tool === "create_cart" || args.paymentMethod === "UPI";
+  const list = obj(obj(slotsResult)._meta).slots ?? cartJson(slotsResult)?.slots;
+  let deal: Record<string, unknown> | undefined;
+  if (Array.isArray(list)) {
+    const deals = list
+      .map(obj)
+      .filter((s) => slotMs(s.reservationTime) === at)
+      .flatMap((s) => (Array.isArray(s.deals) ? s.deals.map(obj) : []));
+    deal = deals.find((d) => str(d.itemId) === str(args.itemId) && str(d.slotId) === str(args.slotId));
+    if (!deal || deal.soldOut === true) return { refuse: "That slot is no longer open. Get the available slots again and pick another." };
+  }
+  const price = Number(deal?.bookingPrice);
+  if (paid && !(price > 0)) return { refuse: "Could not read this deal's price from Swiggy. The user can book it in the Swiggy Dineout app, or pick a free slot." };
+  if (!paid && deal && (deal.isFree !== true || price > 0)) return { refuse: "This is a paid deal: start it with create_cart, then book with UPI." };
+
+  const when = new Date(at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "full", timeStyle: "short" });
+  return {
+    summary: [
+      name,
+      where,
+      "",
+      when,
+      `${guests} ${guests === 1 ? "guest" : "guests"}`,
+      ...(str(deal?.title) ? [str(deal?.title)] : []),
+      paid ? `Booking price: ${money(price)}. Swiggy shows the final amount before you pay.` : "Free booking, nothing to pay now",
+    ].join("\n"),
+  };
+}
+
+export function hash(basis: string): string {
+  return createHash("sha256").update(basis).digest("hex").slice(0, 32);
 }

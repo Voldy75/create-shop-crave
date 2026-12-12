@@ -9,8 +9,8 @@
  *
  * The unknown case is the important one: Swiggy adds tools over time. A tool
  * Swiggy marks read-only (annotations.readOnlyHint) runs; any OTHER tool not
- * listed here waits for the user's approval. A new write tool can therefore
- * never run unnoticed — it can only cost the user a tap.
+ * listed here is refused. Its card could not say what it does, so a tap on it
+ * would mean nothing. List a new write tool here, with a card, to use it.
  */
 
 export type ToolDecision =
@@ -60,7 +60,7 @@ export function decide(service: string, tool: string, readOnlyHint: boolean): To
   if (NEVER[key]) return { kind: "deny", reason: NEVER[key] };
   if (APPROVAL_REQUIRED[key]) return { kind: "approve", action: APPROVAL_REQUIRED[key] };
   if (AUTO_WRITES.has(key) || readOnlyHint) return { kind: "run" };
-  return { kind: "approve", action: `Let Bo use Swiggy's ${tool.replace(/_/g, " ")}` };
+  return { kind: "deny", reason: "Bo does not know this Swiggy tool yet." };
 }
 
 /** Tools whose call places an order or books — the cart fingerprint check applies. */

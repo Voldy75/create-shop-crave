@@ -98,10 +98,11 @@ function Bill({ bill, label }: { bill: CartBill; label: string }) {
       role="group"
       aria-label={label}
     >
+      {bill.from && <div className="t-h2">{bill.from}</div>}
       {bill.deliverTo && (
         <div className="hstack t-cap" style={{ gap: 6 }}>
           <MapPin width={14} height={14} aria-hidden style={{ flex: "none", color: "var(--figure-accent)" }} />
-          <span>Deliver to {bill.deliverTo}</span>
+          <span>Deliver to {[bill.deliverTo, bill.eta].filter(Boolean).join(" · ")}</span>
         </div>
       )}
       <ul className="vstack" style={{ listStyle: "none", margin: 0, padding: 0, gap: 10 }}>
@@ -178,7 +179,10 @@ export function ApprovalCard({ part, respond, busy, payment }: { part: ApprovalP
   const reason = parseApprovalReason(approval.requestReason);
   const service = SERVICE_KEY[reason.service] ?? serviceForTool(toolNameOf(part));
   const booking = service === "dineout";
+  const paidCart = toolNameOf(part).endsWith("__create_cart");
   const pay = paymentLabel(part.input);
+  const args = (part.input ?? {}) as { noteToRestaurant?: unknown; confirmDuplicate?: unknown };
+  const note = typeof args.noteToRestaurant === "string" ? args.noteToRestaurant.trim() : "";
   const output = (part.output ?? null) as { aborted?: boolean; reason?: string; error?: string; payUrl?: string; paymentKey?: string } | null;
   const replaced = !!output?.paymentKey && !!payment?.latestKey && output.paymentKey !== payment.latestKey;
   const paymentResult = replaced ? undefined : payment?.result;
@@ -212,7 +216,7 @@ export function ApprovalCard({ part, respond, busy, payment }: { part: ApprovalP
         : output?.reason === "cart_changed"
         ? { text: "The cart changed after you approved it, so nothing was ordered. Bo will show the new cart.", tone: "warn" }
         : output?.aborted
-          ? { text: "Nothing was ordered.", tone: "warn" }
+          ? { text: output.reason === "booking_changed" ? "The details changed after you approved them, so nothing was booked." : booking ? "Nothing was booked." : "Nothing was ordered.", tone: "warn" }
           : { text: booking ? "Sent to Dineout." : "Sent to Swiggy.", tone: "ok" };
   }
   const waiting = part.state === "approval-requested";
@@ -254,6 +258,17 @@ export function ApprovalCard({ part, respond, busy, payment }: { part: ApprovalP
       )}
 
       <dl className="vstack" style={{ gap: 6, margin: 0 }}>
+        {note && (
+          <div className="hstack" style={{ gap: 8, flexWrap: "wrap" }}>
+            <dt className="t-cap" style={{ fontWeight: 700 }}>Note to restaurant</dt>
+            <dd className="t-body" style={{ margin: 0, overflowWrap: "anywhere" }}>{note}</dd>
+          </div>
+        )}
+        {args.confirmDuplicate === true && (
+          <dd className="t-body" style={{ margin: 0, color: "var(--text-burnt)" }}>
+            Swiggy thinks you may have placed this order already. Placing it again can charge you twice.
+          </dd>
+        )}
         {pay && (
           <div className="hstack" style={{ gap: 8, flexWrap: "wrap" }}>
             <dt className="t-cap" style={{ fontWeight: 700 }}>Pay with</dt>
@@ -279,7 +294,7 @@ export function ApprovalCard({ part, respond, busy, payment }: { part: ApprovalP
             onClick={() => void respond({ id: approval.id, approved: true })}
           >
             <Check width={16} height={16} aria-hidden />
-            {booking ? "Book it" : "Place order"}
+            {!booking ? "Place order" : paidCart ? "Start this deal" : "Book it"}
           </button>
           <button
             type="button"
