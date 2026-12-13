@@ -38,6 +38,9 @@ requesting whatever URL was baked in.
 - [ ] Add a dedicated alias on the `create-shop-crave` Vercel project
       (e.g. `m.cravecreate.app`)
 - [ ] Promote deployments to it **deliberately**, never automatically
+- [ ] Do not ship with the current default, `create-shop-crave-mobile.vercel.app`:
+      on 2026-12-13 it served an old version (`/m/recipe/cook`, `/m/plan/coach`
+      and `/api/bo` were 404 there, and fine on `create-shop-crave.vercel.app`).
 - [ ] Set `CAP_PROD_URL` to it, keeping the `/m` suffix
 - [ ] Confirm before `cap add`: `node -e "console.log(require('./capacitor.config.ts'))"`
       won't work on a TS file — just read the resolved value in the file and
@@ -89,6 +92,11 @@ survives a regenerate:
       that requests either without them
 - [ ] Android camera and location permissions — the manifest only has `INTERNET`
 - [ ] iOS push capability and `AppDelegate` registration hooks
+- [ ] **iOS minimum version 15.0.** Capacitor 7 generates 14.0 and Xcode 27
+      refuses to build it. After `cap add ios`, set it in `ios/App/Podfile`
+      (pods included, via `post_install`) and in the App target.
+- [ ] Decide on `@capacitor/keyboard`. Without it iOS slides the whole page up
+      while typing, so the chat header goes under the clock.
 - [ ] Android target SDK **36**, currently 35.
       [Play requires 36](https://support.google.com/googleplay/android-developer/answer/11926878)
       for new apps

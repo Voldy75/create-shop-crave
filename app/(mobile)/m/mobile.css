@@ -82,6 +82,12 @@ h1, h2, h3, h4, p, figure, blockquote { margin: 0; }
 img, svg, video, canvas { display: block; max-width: 100%; }
 
 button, input, select, textarea { font: inherit; color: inherit; }
+/* iOS zooms the whole page when a focused field is under 16px. !important so it
+   also covers inline sizes and the .t-* classes. */
+input, select, textarea { font-size: 16px !important; }
+/* A field drawn inside a pill: ring the pill, not the bare text box. */
+.input input, input.input { outline: none; }
+.input:focus-within { box-shadow: inset 0 0 0 2px var(--figure-accent); }
 
 button { cursor: pointer; }
 
@@ -236,6 +242,26 @@ a { color: inherit; text-decoration: none; }
   align-items: flex-end;
   justify-content: center;
 }
+
+/* Keep the page still behind an open sheet. */
+body:has(.sheet-scrim) { overflow: hidden; }
+.sheet-scrim .dlsheet { overscroll-behavior: contain; }
+
+/* Cream behind the iOS status bar, so scrolled text never runs through the
+   clock. Zero height wherever there is no inset. Screens whose photo, map or
+   colour runs to the top edge opt out with .bleed-top. */
+body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--m-cream);
+  pointer-events: none;
+}
+body:has(.bleed-top, .capture-shell, .paywall-shell)::before { content: none; }
 
 /* ---------- Ingredient tiles ----------
    The recipe artboard's tile captions are short ("2 leeks"). Real ingredient
