@@ -28,6 +28,8 @@ import type { Restaurant, RestaurantSuggestion } from "@/lib/types";
 
 interface RestaurantViewProps {
     data: RestaurantSuggestion;
+    /** Bo is still answering; ordering starts a new chat and would drop that answer. */
+    busy?: boolean;
 }
 
 type Coords = { lat: number; lng: number };
@@ -512,7 +514,7 @@ function RestaurantMap({
 
 // ---------- Main component ----------
 
-export function RestaurantView({ data }: RestaurantViewProps) {
+export function RestaurantView({ data, busy }: RestaurantViewProps) {
     const partners = usePartners();
     const router = useRouter();
     const { location } = useUser();
@@ -778,6 +780,7 @@ export function RestaurantView({ data }: RestaurantViewProps) {
                 {data.dishName && location && (
                     <div className="flex gap-2 flex-wrap" style={{ marginTop: "12px" }}>
                         <button
+                            disabled={busy}
                             onClick={() => {
                                 const prompt = `Order ${data.dishName} for delivery via Swiggy Food. Pick a top-rated nearby restaurant.`;
                                 router.push(startChatHandoff("/chat", prompt, { agent: true }));
@@ -785,18 +788,19 @@ export function RestaurantView({ data }: RestaurantViewProps) {
                             className="inline-flex items-center gap-1.5 brand-pill transition-colors"
                             /* a <button>, not an <a>, so its white text DID apply — and white on
                                Swiggy orange measures 2.55. Same near-black ink as the rest. */
-                            style={{ fontSize: "12px", fontWeight: 700, padding: "8px 16px", borderRadius: "980px", background: BRAND.swiggy.bg, color: BRAND.swiggy.ink }}
+                            style={{ fontSize: "12px", fontWeight: 700, padding: "8px 16px", borderRadius: "980px", background: BRAND.swiggy.bg, color: BRAND.swiggy.ink, opacity: busy ? 0.5 : 1 }}
                             aria-label="Use the agent to order via Swiggy Food"
                         >
                             <Bot className="w-3 h-3" /> Order via agent
                         </button>
                         <button
+                            disabled={busy}
                             onClick={() => {
                                 const prompt = `Book a DineOut table for 2 tonight near me. Find a top restaurant serving ${data.dishName}.`;
                                 router.push(startChatHandoff("/chat", prompt, { agent: true }));
                             }}
                             className="inline-flex items-center gap-1.5 transition-colors"
-                            style={{ fontSize: "12px", fontWeight: 700, padding: "8px 16px", borderRadius: "980px", background: "var(--m-cream-2)", color: "var(--m-ink)", border: "1px solid var(--m-ink-faint)" }}
+                            style={{ fontSize: "12px", fontWeight: 700, padding: "8px 16px", borderRadius: "980px", background: "var(--m-cream-2)", color: "var(--m-ink)", border: "1px solid var(--m-ink-faint)", opacity: busy ? 0.5 : 1 }}
                             aria-label="Use the agent to book a DineOut table"
                         >
                             <CalendarCheck className="w-3 h-3" /> Book a table
