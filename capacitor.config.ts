@@ -63,7 +63,6 @@ const config: CapacitorConfig = {
       "create-shop-crave.vercel.app",
       "create-shop-crave-mobile.vercel.app",
       "mcp.swiggy.com",
-      "lxaaclelfhjmqrhdqzxp.supabase.co",
     ],
   },
   // No ios.contentInset: every /m page already pads for the notch and home

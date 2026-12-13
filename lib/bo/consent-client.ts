@@ -16,7 +16,8 @@
  * is sent: that is the DPDP line, enforced here AND by the server (409).
  *
  * Flag off → GET /api/bo/profile 404s → state "off" for the session, and the
- * card renders nothing. No other request is ever made.
+ * card renders nothing. If a profile is still saved, the card stays so the user
+ * can delete it, and nothing is synced.
  */
 
 import { useSyncExternalStore } from "react";
@@ -34,7 +35,8 @@ export interface BoConsent {
 
 export type BoConsentState =
   | { status: "idle" | "loading" | "off" | "signed_out" | "error" }
-  | { status: "ready"; consent: BoConsent };
+  /** boOff: Bo is switched off, but this user still has a saved profile to delete. */
+  | { status: "ready"; consent: BoConsent; boOff: boolean };
 
 let state: BoConsentState = { status: "idle" };
 let inflight: Promise<void> | null = null;
@@ -59,7 +61,7 @@ export function useBoConsent(): BoConsentState {
 
 /** True only for a current (non-stale) profile consent. */
 function consented(): boolean {
-  return state.status === "ready" && state.consent.profile && !state.consent.stale;
+  return state.status === "ready" && !state.boOff && state.consent.profile && !state.consent.stale;
 }
 
 async function readJson(res: Response): Promise<Record<string, unknown>> {
@@ -74,7 +76,9 @@ function applyResponse(res: Response, body: Record<string, unknown>) {
   if (res.status === 404) return set({ status: "off" });
   if (res.status === 401) return set({ status: "signed_out" });
   if (!res.ok || !body.consent) return set({ status: "error" });
-  set({ status: "ready", consent: body.consent as BoConsent });
+  const consent = body.consent as BoConsent;
+  const boOff = body.boOff === true;
+  set(boOff && !consent.profile ? { status: "off" } : { status: "ready", consent, boOff });
 }
 
 /** Load once per tab (pass force to refetch, e.g. after sign-in). */

@@ -1,4 +1,6 @@
-import { requireBoUser, readJsonObject, platformFrom } from "@/lib/bo/guard";
+import { requireUser } from "@/lib/auth-guard";
+import { getServerFlag } from "@/lib/feature-flags-server";
+import { readJsonObject, platformFrom } from "@/lib/bo/guard";
 import {
   BO_NOTICE_VERSION,
   ConsentRequiredError,
@@ -23,15 +25,18 @@ import {
  * POST { purpose: "bo_nudges", grant: boolean }
  *   Optional proactive nudges; needs the profile consent first.
  *
- * Returns the resulting { consent, profile }.
+ * Returns the resulting { consent, profile }. Withdrawing works while bo_agent is
+ * off too: the saved profile is still there. Granting is 404 then.
  */
 
 export async function POST(req: Request) {
-  const guard = await requireBoUser();
+  const guard = await requireUser();
   if (guard instanceof Response) return guard;
   const uid = guard.user.id;
   const body = await readJsonObject(req);
   if (!body || typeof body.grant !== "boolean") return Response.json({ error: "invalid_body" }, { status: 400 });
+  const boOn = await getServerFlag("bo_agent");
+  if (body.grant && !boOn) return Response.json({ error: "not_found" }, { status: 404 });
   const platform = platformFrom(body.platform);
 
   try {
@@ -51,7 +56,7 @@ export async function POST(req: Request) {
     } else {
       return Response.json({ error: "invalid_purpose" }, { status: 400 });
     }
-    return Response.json(await getFoodProfile(uid), { headers: { "Cache-Control": "no-store" } });
+    return Response.json({ ...(await getFoodProfile(uid)), boOff: !boOn }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     if (e instanceof ProfileInputError) return Response.json({ error: "invalid_input", message: e.message }, { status: 400 });
     if (e instanceof ConsentRequiredError) return Response.json({ error: "consent_required" }, { status: 409 });

@@ -173,7 +173,7 @@ export async function POST(req: Request) {
     }
 
     return Response.json(
-      { error: "analyze_failed", message: errMsg },
+      { error: "analyze_failed", message: "Bo couldn't read that meal just now. Please try again in a moment." },
       { status: 500 },
     );
   }

@@ -45,7 +45,7 @@ export async function GET() {
     // client check against NEXT_PUBLIC_ADMIN_EMAIL, which only worked if that
     // variable was set — and setting it compiles the admin's email into the
     // public JS bundle.
-    isAdmin: profile.role === "admin" || (!!process.env.ADMIN_EMAIL && user.email === process.env.ADMIN_EMAIL),
+    isAdmin: profile.role === "admin",
     storeConnections: storeConnections ?? 0,
     serverMealLogs: serverMealLogs ?? 0,
   });

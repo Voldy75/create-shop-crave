@@ -20,8 +20,7 @@
  *
  * FAIL CLOSED: a flag that is missing or not yet loaded reads as false, so
  * the switchable partners are hidden until the flags say otherwise and the
- * launch set never flickers. Stored data is not rewritten — recipes saved
- * with Blinkit links keep them — the surfaces filter at render time.
+ * launch set never flickers.
  */
 
 export const PARTNER_FLAGS = {
@@ -53,7 +52,7 @@ export function partnersFrom(flags: Record<string, boolean>): Partners {
   };
 }
 
-/** Grocery platforms, as stored on ShoppingLink.platform. */
+/** Grocery platforms. */
 export type GroceryPlatform = "swiggy_instamart" | "blinkit" | "instacart";
 
 /** Is this grocery platform offered right now? Instamart always is. */

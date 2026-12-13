@@ -89,6 +89,7 @@ export async function persistConnection(
     tokenType: string;
     scope: string;
     expiresInSec: number;
+    /** null clears the saved one; undefined keeps it. */
     refreshToken?: string | null;
   }
 ): Promise<void> {
@@ -103,11 +104,10 @@ export async function persistConnection(
       scope: token.scope,
       expires_at: expiresAt,
       granted_at: new Date().toISOString(),
-      // Only overwrite when we actually got one. A refresh that returns no new
-      // refresh_token (common — many servers rotate only sometimes) must not
-      // blank the one we already hold, or the next expiry forces a full
-      // re-auth for no reason.
-      ...(token.refreshToken ? { refresh_token: token.refreshToken } : {}),
+      // A renewal that returns no new refresh_token (common) keeps the one we
+      // hold. A new sign-in passes null: it may be another Swiggy account, and
+      // the old token would renew the old one.
+      ...(token.refreshToken !== undefined ? { refresh_token: token.refreshToken } : {}),
     },
     { onConflict: "user_id,provider_id" }
   );
@@ -175,7 +175,7 @@ export async function ensureFreshConnection(
     tokenType: token.token_type,
     scope: token.scope,
     expiresInSec: token.expires_in,
-    refreshToken: token.refresh_token ?? null,
+    refreshToken: token.refresh_token || undefined,
   });
   const renewed = await getConnection(userId, provider.id);
   return renewed ? { status: "ok", connection: renewed } : { status: "expired" };

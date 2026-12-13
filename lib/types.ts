@@ -1,15 +1,7 @@
-export interface ShoppingLink {
-  platform: "blinkit" | "swiggy_instamart" | "instacart";
-  label: string;
-  url: string;
-}
-
 export interface Ingredient {
   item: string;
   quantity?: string;
   price: string;
-  links?: ShoppingLink[];
-  link?: string; // backward compat with old single-link format
 }
 
 export interface NutritionEstimate {
@@ -38,8 +30,6 @@ export interface Restaurant {
   cuisine?: string;
   lat?: number;
   lng?: number;
-  zomatoUrl: string;
-  swiggyUrl: string;
 }
 
 export interface RestaurantSuggestion {

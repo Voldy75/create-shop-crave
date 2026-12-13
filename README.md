@@ -255,7 +255,6 @@ GOOGLE_MAPS_API_KEY=your_maps_key
 
 # App
 NEXT_PUBLIC_APP_URL=http://localhost:3000
-NEXT_PUBLIC_ADMIN_EMAIL=your_email@example.com
 
 # Payments (optional)
 RAZORPAY_KEY_ID=your_razorpay_key

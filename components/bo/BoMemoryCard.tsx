@@ -69,8 +69,8 @@ export function BoMemoryCard() {
   }
   if (state.status !== "ready") return null;
 
-  const { consent } = state;
-  const on = consent.profile && !consent.stale;
+  const { consent, boOff } = state;
+  const on = consent.profile && (!consent.stale || boOff);
 
   const run = async (kind: "grant" | "withdraw" | "nudges", fn: () => Promise<{ ok: boolean; error?: string }>, done: string) => {
     setBusy(kind);
@@ -95,7 +95,9 @@ export function BoMemoryCard() {
           </span>
           <div className="vstack grow" style={{ gap: 2, minWidth: 0 }}>
             <h2 id={`${noticeId}-on`} className="t-h2" style={{ margin: 0 }}>Bo remembers your food profile</h2>
-            <span className="t-cap">Saved to your account, so Bo knows you on every device.</span>
+            <span className="t-cap">
+              {boOff ? "Bo is switched off right now. You can still delete what it saved." : "Saved to your account, so Bo knows you on every device."}
+            </span>
           </div>
           <span className="badge badge-forest" style={{ flex: "none" }}>On</span>
         </div>
@@ -109,7 +111,7 @@ export function BoMemoryCard() {
             type="button"
             className={`chip${consent.nudges ? " chip-active" : ""}`}
             aria-pressed={consent.nudges}
-            disabled={busy !== null}
+            disabled={busy !== null || (boOff && !consent.nudges)}
             onClick={() =>
               void run("nudges", () => setBoNudges(!consent.nudges), consent.nudges ? "Dinner ideas turned off." : "Dinner ideas turned on.")
             }

@@ -2,15 +2,14 @@
  * Client helper for the batch-ingredients flow.
  *
  * Coach returns dish names + macros. This module fetches ingredient
- * lists for those dishes from /api/ingredients and wires up the
- * Blinkit / Swiggy Instamart / Instacart deeplinks locally.
+ * lists for those dishes from /api/ingredients. Store links are built where
+ * they are shown (lib/deeplinks).
  *
  * Returns a Map<dishName, Ingredient[]> the caller can splice into
  * generated MealSlots.
  */
 
-import { buildBlinkitLink, buildInstacartLink, buildSwiggyInstamartLink } from "@/lib/deeplinks";
-import type { Ingredient, ShoppingLink } from "@/lib/types";
+import type { Ingredient } from "@/lib/types";
 
 interface RawDish {
   dish: string;
@@ -26,14 +25,6 @@ interface BatchResponse {
   byok?: boolean;
   error?: string;
   message?: string;
-}
-
-function linksFor(item: string): ShoppingLink[] {
-  return [
-    { platform: "blinkit", label: "Blinkit", url: buildBlinkitLink(item) },
-    { platform: "swiggy_instamart", label: "Swiggy Instamart", url: buildSwiggyInstamartLink(item) },
-    { platform: "instacart", label: "Instacart", url: buildInstacartLink(item) },
-  ];
 }
 
 export interface FetchIngredientsResult {
@@ -84,7 +75,6 @@ export async function fetchBatchIngredients(
       item: i.item,
       quantity: i.quantity,
       price: i.price,
-      links: linksFor(i.item),
     }));
     byDish.set(d.dish.toLowerCase(), ingredients);
   }
