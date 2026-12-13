@@ -1,5 +1,5 @@
 import { streamText, toUIMessageStream, createUIMessageStreamResponse } from "ai";
-import { toModelMessages } from "@/lib/ai-messages";
+import { MAX_OUTPUT_TOKENS, toModelMessages } from "@/lib/ai-messages";
 import { requireUser, denyIfRestricted } from "@/lib/auth-guard";
 import { checkAndIncrementUsage } from "@/lib/rate-limit";
 import { getModel, getServerModel, type Provider } from "@/lib/providers";
@@ -98,10 +98,7 @@ IMPORTANT RULES:
 };
 
 export async function POST(req: Request) {
-  // Strip apiKey from body BEFORE any error handling to prevent log exposure
-  const rawBody = await req.json();
-  const { apiKey: _stripped, ...safeBody } = rawBody;
-  const { messages, userContext, provider, apiKey } = { ...rawBody };
+  const { messages: rawMessages, userContext, provider, apiKey } = await req.json();
 
   try {
     // 1. Verify Supabase session
@@ -113,6 +110,12 @@ export async function POST(req: Request) {
     // without this a restricted user just supplies their own key.
     const restricted = denyIfRestricted(profile);
     if (restricted) return restricted;
+
+    // Checked before quota is spent. A real profile is a few hundred characters.
+    const messages = await toModelMessages(rawMessages);
+    if (messages.length === 0 || JSON.stringify(userContext ?? null).length > 8_000) {
+      return Response.json({ error: "invalid_messages", message: "That message is empty or too long. Please shorten it." }, { status: 400 });
+    }
 
     // 2. Build context strings
     const dietaryPrefs = userContext?.dietaryPreferences?.length
@@ -163,7 +166,9 @@ export async function POST(req: Request) {
     const result = streamText({
       model,
       instructions: systemPrompt(userName, locationStr, dietaryPrefs, tastes, goal, await getServerPartners()),
-      messages: await toModelMessages(messages),
+      messages,
+      // Only on our key: the user's own provider sets its own ceiling.
+      ...(usedBYOK ? {} : { maxOutputTokens: MAX_OUTPUT_TOKENS }),
       // Model errors arrive in the stream (not as a throw) since AI SDK 4.
       onError: ({ error }) => {
         console.error("chat: model stream failed:", error instanceof Error ? error.message.slice(0, 300) : error);
@@ -179,8 +184,8 @@ export async function POST(req: Request) {
       headers: usedBYOK ? { "X-Usage-BYOK": "true" } : undefined,
     });
   } catch (error) {
-    // Log without apiKey (already stripped above)
-    console.error("Chat API error:", safeBody, error instanceof Error ? error.message : error);
+    // Never the request: it holds the user's key, location and messages.
+    console.error("Chat API error:", error instanceof Error ? error.message.slice(0, 300) : error);
 
     // Handle provider-specific errors for BYOK
     const errMsg = error instanceof Error ? error.message : "Unknown error";

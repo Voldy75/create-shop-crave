@@ -21,7 +21,9 @@
  * would leave the card being charged every month for an account that no
  * longer exists, with nothing left to cancel it from. So deletion cancels the
  * Stripe subscription FIRST and ABORTS ENTIRELY if that fails. Never reorder
- * this, and never make the cancel best-effort.
+ * this, and never make the cancel best-effort. It asks Stripe what is live for
+ * the customer instead of trusting our row, which may be out of date or hold a
+ * later Razorpay pass.
  */
 
 import Stripe from "stripe";
@@ -38,7 +40,7 @@ export interface PassStatus {
   subscriptionId: string | null;
 }
 
-/** The user's live paid entitlement, or null. */
+/** The user's live paid entitlement, or null. Throws when it cannot be read. */
 export async function getPassStatus(userId: string): Promise<PassStatus | null> {
   const supabase = await createServiceClient();
   const { data, error } = await supabase
@@ -46,7 +48,8 @@ export async function getPassStatus(userId: string): Promise<PassStatus | null> 
     .select("provider, status, current_period_end, provider_subscription_id")
     .eq("user_id", userId)
     .maybeSingle();
-  if (error || !data) return null;
+  if (error) throw new Error(`subscription read failed: ${error.message}`);
+  if (!data) return null;
   if (data.status !== "active" && data.status !== "trialing") return null;
 
   const endsAt: string | null = data.current_period_end ?? null;
@@ -61,6 +64,18 @@ export async function getPassStatus(userId: string): Promise<PassStatus | null> 
     daysLeft: msLeft !== null ? Math.max(0, Math.ceil(msLeft / 86_400_000)) : null,
     subscriptionId: data.provider_subscription_id ?? null,
   };
+}
+
+/** The user's Stripe customer id, kept even after a later Razorpay purchase. */
+export async function stripeCustomerOf(userId: string): Promise<string | null> {
+  const supabase = await createServiceClient();
+  const { data, error } = await supabase
+    .from("pro_subscriptions")
+    .select("provider_customer_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(`subscription read failed: ${error.message}`);
+  return data?.provider_customer_id ?? null;
 }
 
 export type DeleteStepId = "billing" | "connections" | "account";
@@ -90,27 +105,34 @@ export async function deleteAccount(userId: string, pass: PassStatus | null): Pr
   const steps: DeleteStep[] = [];
 
   // 1. Billing. Must succeed (or be unnecessary) before anything is deleted.
-  if (pass?.recurring) {
-    if (!pass.subscriptionId) {
-      steps.push({ id: "billing", ok: false, detail: "no_subscription_id" });
-      throw new DeletionAborted(steps, "Active Stripe subscription has no id to cancel");
-    }
+  const stop = (detail: string, message: string): never => {
+    steps.push({ id: "billing", ok: false, detail });
+    throw new DeletionAborted(steps, message);
+  };
+  const customer = await stripeCustomerOf(userId).catch(() => stop("read_failed", "Couldn't read the subscription"));
+  let cancelled = 0;
+  if (customer || pass?.recurring) {
     const key = process.env.STRIPE_SECRET_KEY;
-    if (!key) {
-      steps.push({ id: "billing", ok: false, detail: "stripe_not_configured" });
-      throw new DeletionAborted(steps, "Cannot cancel the Stripe subscription: Stripe is not configured");
-    }
+    if (!key) return stop("stripe_not_configured", "Cannot cancel the Stripe subscription: Stripe is not configured");
+    if (!customer && !pass?.subscriptionId) return stop("no_subscription_id", "Active Stripe subscription has no id to cancel");
     try {
-      await new Stripe(key).subscriptions.cancel(pass.subscriptionId);
+      const stripe = new Stripe(key);
+      const ids = new Set<string>();
+      // Lists everything not cancelled yet, unpaid and paused ones included.
+      if (customer) {
+        for await (const s of stripe.subscriptions.list({ customer, limit: 100 })) {
+          if (s.status !== "canceled" && s.status !== "incomplete_expired") ids.add(s.id);
+        }
+      } else {
+        ids.add(pass!.subscriptionId!);
+      }
+      for (const id of ids) await stripe.subscriptions.cancel(id);
+      cancelled = ids.size;
     } catch (e) {
-      steps.push({ id: "billing", ok: false, detail: "cancel_failed" });
-      throw new DeletionAborted(
-        steps,
-        `Stripe cancel failed: ${e instanceof Error ? e.message.slice(0, 160) : "unknown"}`
-      );
+      stop("cancel_failed", `Stripe cancel failed: ${e instanceof Error ? e.message.slice(0, 160) : "unknown"}`);
     }
   }
-  steps.push({ id: "billing", ok: true, detail: pass?.recurring ? "cancelled" : "nothing_to_cancel" });
+  steps.push({ id: "billing", ok: true, detail: cancelled ? "cancelled" : "nothing_to_cancel" });
 
   // 2. Connected store accounts. Revoke at the provider (best effort — tokens
   // expire on their own); the rows themselves go with the cascade below.

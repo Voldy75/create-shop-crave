@@ -8,7 +8,8 @@ import { callbackUrlFor } from "@/lib/mcp/oauth";
 import { ensureFreshConnection } from "@/lib/mcp/connections";
 import { readJsonObject, requireBoUser } from "@/lib/bo/guard";
 import { getFoodProfile, type FoodProfile } from "@/lib/bo/food-profile";
-import { addTaskEvent, createTask, getTask, logId, recordTaskSteps, resolveBoLimits, updateTask, type BoLimits } from "@/lib/bo/tasks";
+import { addTaskEvent, createTask, getTask, logId, reserveTaskSteps, resolveBoLimits, settleTaskSteps, updateTask, type BoLimits } from "@/lib/bo/tasks";
+import { MAX_OUTPUT_TOKENS } from "@/lib/ai-messages";
 import { boModelMessages, lastUserText, rejectedApprovals, lastToolName } from "@/lib/bo/messages";
 import { boInstructions, deviceLine } from "@/lib/bo/prompt";
 import { buildBoTools } from "@/lib/bo/swiggy-tools";
@@ -73,6 +74,10 @@ export async function POST(req: Request) {
   const body = await readJsonObject(req);
   if (!body || !Array.isArray(body.messages)) {
     return Response.json({ error: "missing_messages" }, { status: 400 });
+  }
+  const messages = await boModelMessages(body.messages);
+  if (messages.length === 0) {
+    return Response.json({ error: "invalid_messages", message: "That message is empty or too long. Please shorten it." }, { status: 400 });
   }
   const requestedTask = typeof body.taskId === "string" && TASK_ID.test(body.taskId) ? body.taskId : null;
   if (body.taskId !== undefined && body.taskId !== null && !requestedTask) {
@@ -147,13 +152,12 @@ export async function POST(req: Request) {
     return Response.json({ error: "task_unavailable", message: "Bo is unavailable right now. Please try again." }, { status: 503 });
   }
 
-  if (stepsSoFar >= limits.maxStepsPerTask) {
-    return Response.json(
+  const capReached = () =>
+    Response.json(
       { error: "task_step_cap", taskId, message: "This task has run as far as it can. Start a new one with Bo." },
       { status: 429 }
     );
-  }
-  const turnSteps = Math.min(limits.maxStepsPerTurn, limits.maxStepsPerTask - stepsSoFar);
+  if (stepsSoFar >= limits.maxStepsPerTask) return capReached();
 
   const rejected = rejectedApprovals(body.messages);
   for (const r of rejected) {
@@ -188,6 +192,20 @@ export async function POST(req: Request) {
     return swiggyFailure([err], "tool_discovery_failed", "Couldn't load Swiggy's tools. Try again.");
   }
 
+  // The turn's steps are taken before the model runs; finish() returns the rest.
+  let turnSteps = 0;
+  try {
+    turnSteps = await reserveTaskSteps(user.id, taskId, limits.maxStepsPerTurn, limits.maxStepsPerTask);
+  } catch (e) {
+    await closeAll(open);
+    console.error(`bo[${logId(user.id)}] step reservation failed:`, e instanceof Error ? e.message : e);
+    return Response.json({ error: "task_unavailable", message: "Bo is unavailable right now. Please try again." }, { status: 503 });
+  }
+  if (turnSteps === 0) {
+    await closeAll(open);
+    return capReached();
+  }
+
   let steps = 0;
   let toolCalls = 0;
   // Exactly once, from whichever way the turn ends (finish, closed tab, or a
@@ -198,7 +216,7 @@ export async function POST(req: Request) {
   const finish = async () => {
     if (finished) return;
     finished = true;
-    await recordTaskSteps(user.id, taskId, steps, toolCalls, limits.maxStepsPerTask);
+    await settleTaskSteps(user.id, taskId, turnSteps - steps, toolCalls);
     await closeAll(open);
     turnEnded();
   };
@@ -222,7 +240,7 @@ export async function POST(req: Request) {
     result = streamText({
       model: getServerModel(),
       instructions: [boInstructions(foodProfile), deviceLine(device), paymentLine(taskPlan)].filter(Boolean).join("\n\n"),
-      messages: await boModelMessages(body.messages),
+      messages,
       tools,
       toolChoice: "auto",
       activeTools: active(),
@@ -235,7 +253,9 @@ export async function POST(req: Request) {
       // Without a secret toolApproval denies every approval tool, so the SDK
       // never issues an approval that could not be verified.
       ...(secret ? { experimental_toolApprovalSecret: secret } : {}),
-      stopWhen: isStepCount(turnSteps),
+      // Stop pressed or tab closed: end after the current step, never inside an order.
+      stopWhen: [isStepCount(turnSteps), () => req.signal.aborted],
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
       onStepEnd: async (step) => {
         steps += 1;
         toolCalls += step.toolCalls.length;
@@ -251,12 +271,13 @@ export async function POST(req: Request) {
       onAbort: finish,
     });
   } catch (err) {
-    await closeAll(open);
-    turnEnded();
+    await finish();
     console.error(`bo[${logId(user.id)}] model call failed:`, err instanceof Error ? err.message.slice(0, 300) : err);
     return Response.json({ error: "agent_failed", message: FAILED }, { status: 500 });
   }
 
+  // Read the turn to its end even if the client stops reading, so finish() runs.
+  void result.consumeStream();
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({ stream: result.stream, onError: () => FAILED }),
     headers: { "X-Bo-Task-Id": taskId, "X-Swiggy-Tools": String(built.count) },

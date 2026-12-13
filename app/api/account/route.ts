@@ -18,7 +18,13 @@ export async function GET() {
   if (guard instanceof Response) return guard;
   const { user, profile } = guard;
 
-  const [pass, limits] = await Promise.all([getPassStatus(user.id), resolveLimits(user.id)]);
+  let pass, limits;
+  try {
+    [pass, limits] = await Promise.all([getPassStatus(user.id), resolveLimits(user.id)]);
+  } catch (e) {
+    console.error("account:", e instanceof Error ? e.message : e);
+    return Response.json({ error: "account_unavailable" }, { status: 503 });
+  }
   const sb = await createServiceClient();
   const [{ count: storeConnections }, { count: serverMealLogs }] = await Promise.all([
     sb.from("mcp_connections").select("provider_id", { count: "exact", head: true }).eq("user_id", user.id),

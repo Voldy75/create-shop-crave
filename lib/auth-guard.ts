@@ -27,6 +27,8 @@ export interface GuardProfile {
   status: UserStatus;
   role: "user" | "support" | "admin";
   planId: string | null;
+  /** The profile could not be read, so `status` is a guess. */
+  unknown?: boolean;
 }
 
 export interface GuardResult {
@@ -59,9 +61,10 @@ async function loadProfile(userId: string): Promise<GuardProfile> {
     if (error) {
       console.error("auth-guard: user_profiles read failed:", error.message);
       // Fail OPEN on status, deliberately: a transient DB error should not log
-      // the whole userbase out. It fails CLOSED on role (see requireAdmin),
-      // so a hiccup can never grant admin.
-      return DEFAULT_PROFILE;
+      // the whole userbase out. It fails CLOSED on role (see requireAdmin), so
+      // a hiccup can never grant admin, and on paid AI and ordering (see
+      // denyIfRestricted).
+      return { ...DEFAULT_PROFILE, unknown: true };
     }
     if (!data) return DEFAULT_PROFILE;
 
@@ -72,7 +75,7 @@ async function loadProfile(userId: string): Promise<GuardProfile> {
     };
   } catch (err) {
     console.error("auth-guard: unexpected profile failure:", err);
-    return DEFAULT_PROFILE;
+    return { ...DEFAULT_PROFILE, unknown: true };
   }
 }
 
@@ -127,9 +130,17 @@ export async function requireUser(): Promise<GuardResult | Response> {
  * blast-radius surface in the app. Restriction has to bite on behaviour, not
  * just on subsidized spend.
  *
+ * An account whose status could not be read is told to try again, not served.
+ *
  * Read access is untouched: this is only called from generative routes.
  */
 export function denyIfRestricted(profile: GuardProfile): Response | null {
+  if (profile.unknown) {
+    return Response.json(
+      { error: "account_unavailable", message: "Couldn't check your account just now. Try again in a moment." },
+      { status: 503, headers: { "Retry-After": "5" } }
+    );
+  }
   if (profile.status !== "restricted") return null;
   return Response.json(
     {
