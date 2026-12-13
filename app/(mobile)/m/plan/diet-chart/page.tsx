@@ -3,12 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, ChevronDown } from "lucide-react";
-import { getMealLogs, getNutritionGoals, saveMealPlan, type WeekPlan, type MealSlot } from "@/lib/storage";
-import { lastNDates } from "@/lib/nutrition";
+import { getMealLogs, getMealPlan, getNutritionGoals, saveMealPlan } from "@/lib/storage";
+import { buildCoachPayload } from "@/lib/coach-client";
+import { buildPlan, type GeneratedDay, type GeneratedSlot } from "@/lib/diet-chart";
+import { fetchBatchIngredients } from "@/lib/ingredients-client";
+import { GoalsSheet } from "@/components/mobile/GoalsSheet";
 import { mascotComponentFor } from "@/lib/ingredient-mascot";
 import { BoBowl } from "@/components/mascots";
 import { useUser } from "@/app/context/UserContext";
-import type { MealLog, NutritionGoals } from "@/lib/types";
+import type { NutritionGoals } from "@/lib/types";
 
 /**
  * Bo's diet chart — built to the Flow 6 artboard (3g).
@@ -24,48 +27,38 @@ import type { MealLog, NutritionGoals } from "@/lib/types";
  * "no peanuts, no shellfish".
  */
 
-interface Slot { mealType: "breakfast" | "lunch" | "dinner"; dish: string; calories: number; protein: number; carbs: number; fat: number }
-interface Day { day: "Monday" | "Tuesday" | "Wednesday" | "Thursday" | "Friday" | "Saturday" | "Sunday"; meals: Slot[] }
-interface ChartResponse { summary: string; days: Day[] }
-
-function buildPayload(logs: MealLog[], goals: NutritionGoals, prefs: string[]) {
-  const cutoff = new Set(lastNDates(7));
-  return {
-    mode: "diet_chart" as const,
-    logs: logs.filter((l) => cutoff.has(l.date)).slice(0, 40).map((l) => ({ date: l.date, mealType: l.mealType, name: l.name, calories: l.calories, protein: l.protein, carbs: l.carbs, fat: l.fat })),
-    goals: { dailyCalories: goals.dailyCalories, protein: goals.protein, carbs: goals.carbs, fat: goals.fat, goal: goals.goal },
-    dietaryPreferences: prefs,
-  };
-}
-
-function toSlot(s: Slot): MealSlot {
-  return { dish: s.dish, recipe: { name: s.dish, description: "", ingredients: [], instructions: [], nutritionEstimate: { calories: `~${s.calories} kcal`, protein: `${s.protein}g`, carbs: `${s.carbs}g`, fat: `${s.fat}g` } } };
-}
+interface ChartResponse { summary: string; days: GeneratedDay[] }
 
 /** The day's headline: dinner is the anchor meal, per the artboard. */
-function headline(d: Day): Slot | undefined {
+function headline(d: GeneratedDay): GeneratedSlot | undefined {
   return d.meals.find((m) => m.mealType === "dinner") ?? d.meals[0];
 }
 
 export default function DietChart() {
   const router = useRouter();
-  const { dietaryPreferences } = useUser();
+  const { dietaryPreferences, favoriteCuisines } = useUser();
   const [chart, setChart] = useState<ChartResponse | null>(null);
   const [goals, setGoals] = useState<NutritionGoals | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [applied, setApplied] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [noIngredients, setNoIngredients] = useState(false);
+  const [replace, setReplace] = useState(false);
+  const [hasPlan, setHasPlan] = useState(false);
+  const [goalsOpen, setGoalsOpen] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
 
   const generate = async () => {
     const g = getNutritionGoals();
     setGoals(g);
-    if (!g) { setError("Set your goals first (in onboarding)."); return; }
+    setHasPlan(Object.values(getMealPlan()).some((d) => Object.values(d).some(Boolean)));
+    if (!g) { setError("Bo needs your daily goals first."); return; }
     setLoading(true);
     setError(null);
     setApplied(false);
     try {
-      const res = await fetch("/api/coach", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(buildPayload(getMealLogs(), g, dietaryPreferences)) });
+      const res = await fetch("/api/coach", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "diet_chart", ...buildCoachPayload(getMealLogs(), g, dietaryPreferences, favoriteCuisines) }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error === "rate_limit_exceeded" ? "Daily AI limit reached." : res.status === 401 ? "Sign in to use the AI coach." : data.message || "Couldn't generate the chart.");
@@ -86,14 +79,18 @@ export default function DietChart() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const apply = () => {
-    if (!chart) return;
-    const plan: WeekPlan = {};
-    for (const d of chart.days) {
-      plan[d.day] = {};
-      for (const m of d.meals) plan[d.day][m.mealType] = toSlot(m);
-    }
-    saveMealPlan(plan);
+  const apply = async () => {
+    if (!chart || applying) return;
+    setApplying(true);
+    // Ingredients make a planned meal shoppable. Without them the plan still works.
+    const ingredients = await fetchBatchIngredients(
+      chart.days.flatMap((d) => d.meals.map((m) => m.dish)),
+      dietaryPreferences,
+    ).then((r) => r.byDish, () => undefined);
+    // Read the plan now, not before the wait, so an edit made meanwhile survives.
+    saveMealPlan(buildPlan(chart.days, getMealPlan(), replace ? "overwrite" : "merge", ingredients));
+    setNoIngredients(!ingredients);
+    setApplying(false);
     setApplied(true);
   };
 
@@ -114,7 +111,9 @@ export default function DietChart() {
       {error && !loading && (
         <div className="vstack" style={{ alignItems: "center", gap: 14, paddingTop: "24vh", textAlign: "center" }}>
           <p className="t-body-soft" style={{ maxWidth: 280 }}>{error}</p>
-          <button className="pill-primary" style={{ width: "auto", padding: "0 22px" }} onClick={generate}>Try again</button>
+          {goals
+            ? <button className="pill-primary" style={{ width: "auto", padding: "0 22px" }} onClick={generate}>Try again</button>
+            : <button className="pill-primary" style={{ width: "auto", padding: "0 22px" }} onClick={() => setGoalsOpen(true)}>Set goals</button>}
         </div>
       )}
 
@@ -150,7 +149,7 @@ export default function DietChart() {
                   className={`row ${i === 0 ? "tint-green" : ""}`}
                   style={{ width: "100%", textAlign: "left", border: "none", ...(i === 0 ? { boxShadow: "none" } : {}) }}
                 >
-                  <span className="t-micro" style={{ width: 34, flex: "none", color: i === 0 ? "var(--m-forest)" : undefined }}>
+                  <span className="t-micro" style={{ width: 34, flex: "none", color: i === 0 ? "var(--figure-accent)" : undefined }}>
                     {d.day.slice(0, 3)}
                   </span>
                   <div className="vstack grow" style={{ gap: 1, minWidth: 0 }}>
@@ -184,14 +183,30 @@ export default function DietChart() {
           })}
 
           <div className="grow" />
+          {hasPlan && !applied && (
+            <div className="vstack" style={{ gap: 8 }}>
+              <span className="t-cap">You already have meals planned.</span>
+              <div className="hstack" style={{ gap: 8 }}>
+                <button className={`chip ${replace ? "" : "chip-active"}`} aria-pressed={!replace} onClick={() => setReplace(false)}>Keep mine, fill gaps</button>
+                <button className={`chip ${replace ? "chip-active" : ""}`} aria-pressed={replace} onClick={() => setReplace(true)}>Replace the week</button>
+              </div>
+            </div>
+          )}
+          {applied && (
+            <span className="t-cap" role="status" style={{ color: "var(--figure-accent)", fontWeight: 700 }}>
+              Added to your week.{noIngredients ? " Ingredients couldn’t be fetched, so only the dishes were saved." : ""}
+            </span>
+          )}
           <div className="hstack" style={{ gap: 10 }}>
-            <button className="pill-secondary grow" onClick={generate}>Regenerate</button>
-            <button className="pill-primary grow" onClick={apply} disabled={applied}>
-              {applied ? <><Check width={16} height={16} /> Added</> : "Add all to plan"}
-            </button>
+            <button className="pill-secondary grow" onClick={generate} disabled={applying}>Regenerate</button>
+            {applied
+              ? <button className="pill-primary grow" onClick={() => router.push("/m/plan/week")}><Check width={16} height={16} aria-hidden /> See week</button>
+              : <button className="pill-primary grow" onClick={apply} disabled={applying}>{applying ? "Adding…" : "Add to plan"}</button>}
           </div>
         </>
       )}
+
+      {goalsOpen && <GoalsSheet onClose={() => setGoalsOpen(false)} onSaved={() => void generate()} />}
     </div>
   );
 }

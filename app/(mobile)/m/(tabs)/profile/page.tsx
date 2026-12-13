@@ -2,8 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Settings, ChevronRight, LogOut, Sparkles, Heart, MapPin, Utensils, UserCog, Salad } from "lucide-react";
+import { Settings, ChevronRight, LogOut, Sparkles, Heart, MapPin, Utensils, UserCog, Salad, Moon } from "lucide-react";
 import { useUser } from "@/app/context/UserContext";
+import { useTheme } from "@/app/context/ThemeContext";
+import { Switch } from "@/components/mobile/Switch";
 import { usePartners } from "@/lib/feature-flags";
 import { createClient } from "@/lib/supabase/client";
 import { getFavorites, getMealLogs } from "@/lib/storage";
@@ -50,6 +52,7 @@ function rel(iso: string): string {
 export default function ProfileTab() {
   const router = useRouter();
   const { user, userName, location, signOut, hydrated } = useUser();
+  const { theme, toggleTheme } = useTheme();
   const partners = usePartners();
   const supabase = createClient();
 
@@ -189,6 +192,14 @@ export default function ProfileTab() {
             <span className="t-cap">Diet, hard no&rsquo;s, cravings, goal</span>
           </div>
           <ChevronRight width={18} height={18} style={{ color: "var(--m-ink-soft)", flex: "none" }} />
+        </button>
+
+        <button className="row" role="switch" aria-checked={theme === "dark"} onClick={toggleTheme} style={{ width: "100%", textAlign: "left", border: "none" }}>
+          <span className="icon-btn tint-lav" style={{ boxShadow: "none", color: "var(--text-plum)", flex: "none" }} aria-hidden>
+            <Moon width={20} height={20} />
+          </span>
+          <span className="t-h2 grow">Dark mode</span>
+          <Switch on={theme === "dark"} />
         </button>
 
         {/* Plan — only while the paywall is on (pro_upgrade flag, lib/partners.ts). */}

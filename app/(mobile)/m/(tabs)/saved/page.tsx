@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Heart } from "lucide-react";
-import { getFavorites, getNutritionGoals, removeFavorite, type FavoriteItem } from "@/lib/storage";
-import { setActiveRecipe } from "@/lib/mobile-handoff";
+import { getFavorites, getMealPlan, getNutritionGoals, removeFavorite, type FavoriteItem, type WeekPlan } from "@/lib/storage";
+import { setActiveRecipe, setActiveRestaurants } from "@/lib/mobile-handoff";
 import { foodImage } from "@/lib/food-images";
 import { Beet } from "@/components/mascots";
 import type { RecipeData, Restaurant } from "@/lib/types";
@@ -28,23 +28,34 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "restaurants", label: "Restaurants" },
 ];
 
+/** Which weekday, if any, this dish is planned for. */
+function plannedDay(plan: WeekPlan, dish: string): string | null {
+  const name = dish.toLowerCase();
+  return Object.keys(plan).find((d) => Object.values(plan[d]).some((s) => s?.dish.toLowerCase() === name)) ?? null;
+}
+
 export default function SavedTab() {
   const router = useRouter();
   const [hydrated, setHydrated] = useState(false);
   const [items, setItems] = useState<FavoriteItem[]>([]);
   const [goalKcal, setGoalKcal] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>("recipes");
+  const [plan, setPlan] = useState<WeekPlan>({});
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     setItems(getFavorites());
+    setPlan(getMealPlan());
     setGoalKcal(getNutritionGoals()?.dailyCalories ?? null);
     setHydrated(true);
   }, []);
 
-  const shown = useMemo(
+  const inTab = useMemo(
     () => items.filter((i) => (tab === "recipes" ? i.type === "recipe" : i.type === "restaurant")),
     [items, tab],
   );
+  const q = query.trim().toLowerCase();
+  const shown = q ? inTab.filter((i) => i.data.name.toLowerCase().includes(q)) : inTab;
 
   const unsave = (id: string) => {
     removeFavorite(id);
@@ -52,7 +63,12 @@ export default function SavedTab() {
   };
 
   const open = (it: FavoriteItem) => {
-    if (it.type !== "recipe") return;
+    if (it.type === "restaurant") {
+      const r = it.data as Restaurant;
+      setActiveRestaurants({ query: r.name, reason: "", restaurants: [r] });
+      router.push("/m/restaurants");
+      return;
+    }
     setActiveRecipe(it.data as RecipeData);
     router.push("/m/recipe");
   };
@@ -73,6 +89,10 @@ export default function SavedTab() {
         ))}
       </div>
 
+      {inTab.length > 0 && (
+        <input className="pf-in" style={{ flex: "none", height: 46, fontSize: 16 }} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Search saved ${tab}`} aria-label={`Search saved ${tab}`} />
+      )}
+
       <div className="scroll vstack" style={{ flex: 1, gap: 12, paddingBottom: 12 }}>
         {shown.map((it) => {
           const isRecipe = it.type === "recipe";
@@ -81,8 +101,10 @@ export default function SavedTab() {
           const recipe = it.data as RecipeData;
           const rest = it.data as Restaurant;
           const mins = isRecipe ? (recipe.prepTime?.match(/\d+/)?.[0] ?? null) : null;
+          const planned = isRecipe ? plannedDay(plan, name) : null;
           const caption = isRecipe
             ? [
+                planned ? `in ${planned}’s plan` : null,
                 recipe.nutritionEstimate?.calories,
                 recipe.servings ? `${recipe.servings} serving${recipe.servings === 1 ? "" : "s"}` : null,
               ].filter(Boolean).join(" · ")
@@ -93,7 +115,8 @@ export default function SavedTab() {
               <button
                 onClick={() => open(it)}
                 className={img ? "imgfill" : "ph ph-saffron"}
-                aria-label={isRecipe ? `Open ${name}` : name}
+                aria-hidden
+                tabIndex={-1}
                 style={{
                   width: 56,
                   height: 56,
@@ -106,8 +129,8 @@ export default function SavedTab() {
                   backgroundPosition: "center",
                 }}
               />
-              <div className="vstack grow" style={{ gap: 2, minWidth: 0 }}>
-                <span className="t-h2" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{name}</span>
+              <button onClick={() => open(it)} aria-label={`Open ${name}`} className="vstack grow" style={{ gap: 2, minWidth: 0, background: "none", border: "none", padding: 0, textAlign: "left" }}>
+                <span className="t-h2 clip">{name}</span>
                 <div className="hstack" style={{ gap: 6 }}>
                   {mins && (
                     <span className="badge badge-forest" style={{ minWidth: 0, padding: "4px 8px 3px" }}>
@@ -116,7 +139,7 @@ export default function SavedTab() {
                   )}
                   {caption && <span className="t-cap">{caption}</span>}
                 </div>
-              </div>
+              </button>
               <button
                 onClick={() => unsave(it.id)}
                 aria-label={`Remove ${name} from saved`}
@@ -128,7 +151,9 @@ export default function SavedTab() {
           );
         })}
 
-        {shown.length === 0 && (
+        {inTab.length > 0 && shown.length === 0 && <span className="t-body-soft">Nothing saved matches that.</span>}
+
+        {inTab.length === 0 && (
           <div
             className="tint-lav vstack"
             style={{ borderRadius: 24, padding: "26px 22px", alignItems: "center", gap: 10, textAlign: "center", marginTop: 8 }}

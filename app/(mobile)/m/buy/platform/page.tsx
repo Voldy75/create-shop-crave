@@ -11,6 +11,7 @@ import { usePartners } from "@/lib/feature-flags";
 import { SwiggyAttribution } from "@/components/SwiggyAttribution";
 import { groceryOffered } from "@/lib/partners";
 import { BoBowl, Carrot } from "@/components/mascots";
+import { recordGroceryRun, type GroceryStore } from "@/lib/grocery-history";
 import type { Ingredient } from "@/lib/types";
 
 /**
@@ -56,10 +57,13 @@ export default function BuyPlatform() {
     .map((i) => `${i.item}${i.quantity ? ` (${i.quantity})` : ""}`)
     .join(", ")}. Use my saved address.`;
 
+  /** Remember that this list was sent, for "Recently sent". */
+  const sent = (store: GroceryStore) => recordGroceryRun({ recipeName: recipeName || null, items, subtotal: est, store });
+
   // Other stores only when their partner_* flag is on (lib/partners.ts).
   const deeplinks = [
-    { id: "blinkit", name: "Blinkit", eta: "~10 min · opens Blinkit search", letter: "B", tint: "tint-green", ink: "var(--figure-accent)", href: buildBlinkitLink(query) },
-    { id: "instacart", name: "Instacart", eta: "~2 hrs · opens Instacart search", letter: "I", tint: "tint-lav", ink: "var(--text-plum)", href: buildInstacartLink(query) },
+    { id: "blinkit" as const, name: "Blinkit", eta: "~10 min · opens Blinkit search", letter: "B", tint: "tint-green", ink: "var(--figure-accent)", href: buildBlinkitLink(query) },
+    { id: "instacart" as const, name: "Instacart", eta: "~2 hrs · opens Instacart search", letter: "I", tint: "tint-lav", ink: "var(--text-plum)", href: buildInstacartLink(query) },
   ].filter((p) => groceryOffered(partners, p.id));
 
   if (!hydrated) return <div style={{ minHeight: "100dvh", background: "var(--m-cream)" }} />;
@@ -107,7 +111,7 @@ export default function BuyPlatform() {
         <button
           className="pill-primary"
           style={{ width: "100%", height: 44 }}
-          onClick={() => router.push(startChatHandoff("/m/chat", agentPrompt, { agent: true }))}
+          onClick={() => { sent("agent"); router.push(startChatHandoff("/m/chat", agentPrompt, { agent: true })); }}
         >
           Order via meshi
         </button>
@@ -121,6 +125,7 @@ export default function BuyPlatform() {
             whose session lapsed) — ordering in-app needs a connected account. */}
         <a
           href={buildSwiggyInstamartLink(query)}
+          onClick={() => sent("instamart")}
           target="_blank"
           rel="noopener noreferrer"
           className="t-cap"
@@ -132,7 +137,7 @@ export default function BuyPlatform() {
 
       {/* Deeplink-only platforms */}
       {deeplinks.map((p) => (
-        <a key={p.id} className="row" href={p.href} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}>
+        <a key={p.id} className="row" href={p.href} onClick={() => sent(p.id)} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}>
           <span
             className={`mascot-tile ${p.tint}`}
             style={{ width: 44, height: 44, borderRadius: 14, flex: "none", font: "800 18px var(--m-font-display)", color: p.ink }}

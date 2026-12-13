@@ -86,6 +86,7 @@ function numberedMarkerIcon(label: number, active: boolean): google.maps.Icon {
 
 const FALLBACK_PIN_POS = [
   { x: 28, y: 26 }, { x: 62, y: 40 }, { x: 45, y: 58 }, { x: 78, y: 62 }, { x: 22, y: 70 },
+  { x: 84, y: 34 }, { x: 14, y: 46 }, { x: 45, y: 34 }, { x: 62, y: 70 }, { x: 34, y: 46 },
 ];
 
 /** Tinted backdrop used when Maps can't load — keeps the screen intentional. */

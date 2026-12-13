@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Flame, Sparkles, AlertTriangle, Image as ImageIcon } from "lucide-react";
-import { getMealLogs, getNutritionGoals, saveMealLog } from "@/lib/storage";
+import { getMealLogs, getNutritionGoals, takePendingMealLog, type PendingMealLog } from "@/lib/storage";
+import { logMeal } from "@/lib/tracker";
+import { MEAL_TYPES, defaultMealType } from "@/lib/meal-slots";
 import { dayTotals, localDateKey, loggingStreak } from "@/lib/nutrition";
 import { isNative, captureMealPhoto } from "@/lib/native-bridge";
 import { BoBowl } from "@/components/mascots";
@@ -36,7 +38,6 @@ import type { MealLog, MealType, NutritionGoals } from "@/lib/types";
  */
 
 const DEFAULT_GOALS: NutritionGoals = { dailyCalories: 2000, protein: 150, carbs: 225, fat: 56, goal: "maintain" };
-const MEAL_TYPES: MealType[] = ["breakfast", "lunch", "dinner", "snack"];
 const PORTIONS = [0.5, 1, 1.5, 2];
 
 interface AnalyzeResult {
@@ -48,15 +49,6 @@ interface AnalyzeResult {
   confidence: number;
   notes?: string;
   needsConfirmation?: boolean;
-}
-
-/** Meal type guessed from the clock, matching the web sheet's behaviour. */
-function defaultMealType(): MealType {
-  const h = new Date().getHours();
-  if (h < 10) return "breakfast";
-  if (h < 15) return "lunch";
-  if (h < 21) return "dinner";
-  return "snack";
 }
 
 export default function MobileLog() {
@@ -88,9 +80,22 @@ export default function MobileLog() {
   // a failed shot and the user has to toggle modes to get it back.
   const [camNonce, setCamNonce] = useState(0);
 
+  /** Set when "I ate this" on a recipe brought the user here. */
+  const [pending, setPending] = useState<PendingMealLog | null>(null);
+  /** Holds the camera back until we know whether a recipe is waiting. */
+  const [ready, setReady] = useState(false);
+
   useEffect(() => {
     setLogs(getMealLogs());
     setGoals(getNutritionGoals() ?? DEFAULT_GOALS);
+    const p = takePendingMealLog();
+    if (p) {
+      setPending(p);
+      setDraft({ name: p.name, calories: String(p.calories || ""), protein: String(p.protein), carbs: String(p.carbs), fat: String(p.fat) });
+      setEditing(!p.calories);
+      setPhase("verdict");
+    }
+    setReady(true);
   }, []);
 
   /* A real viewfinder on the web, per the artboard. Native uses the OS camera
@@ -98,7 +103,7 @@ export default function MobileLog() {
      to the file picker below — the screen must never dead-end on a denied
      permission. */
   useEffect(() => {
-    if (phase !== "capture" || mode !== "photo" || isNative()) return;
+    if (!ready || phase !== "capture" || mode !== "photo" || isNative()) return;
     let cancelled = false;
     (async () => {
       try {
@@ -126,7 +131,7 @@ export default function MobileLog() {
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, [phase, mode, camNonce]);
+  }, [ready, phase, mode, camNonce]);
 
   /* Owns srcObject. Runs the moment React mounts the <video>, which is always
      AFTER the stream resolved — see the note in the effect above. The explicit
@@ -275,10 +280,10 @@ export default function MobileLog() {
 
   const logIt = () => {
     if (!canLog) return;
-    saveMealLog({
+    logMeal({
       date: today,
       mealType,
-      source: image ? "photo" : result ? "search" : "manual",
+      source: image ? "photo" : result || pending ? "search" : "manual",
       name: draft.name.trim() || "Meal",
       calories: scaled.calories,
       protein: scaled.protein,
@@ -418,7 +423,7 @@ export default function MobileLog() {
   return (
     <div className="vstack" style={{ minHeight: "100dvh", background: "var(--m-cream)", padding: "calc(env(safe-area-inset-top, 12px) + 8px) 20px 30px", gap: 12 }}>
       <div className="hstack">
-        <button className="icon-btn" onClick={() => { setPhase("capture"); setResult(null); setImage(null); }} aria-label="Back">
+        <button className="icon-btn" onClick={() => { if (pending) { router.back(); return; } setPhase("capture"); setResult(null); setImage(null); }} aria-label="Back">
           <ArrowLeft width={20} height={20} />
         </button>
         <span className="t-h1 grow" style={{ textAlign: "center", marginRight: 42 }}>Log this meal</span>
@@ -444,7 +449,7 @@ export default function MobileLog() {
         <div className="card tint-green vstack" style={{ boxShadow: "none", padding: "14px 16px", gap: 2 }}>
           <span className="t-d2">{draft.name || "Your meal"}</span>
           <span className="t-cap">
-            {result ? `Bo is ${confidencePct}% sure. Correct him, gently.` : "Fill in what you ate."}
+            {result ? `Bo is ${confidencePct}% sure. Correct him, gently.` : pending ? "From the recipe's estimate, for one serving." : "Fill in what you ate."}
           </span>
         </div>
       )}

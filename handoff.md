@@ -2954,6 +2954,39 @@ measuring (off: cream-2 track, knob at rest, detail `display:none`; on: lime
 track, knob translated exactly 26px, lime 2.5px ring, tint-green icon), but the
 behaviour behind the toggle still needs a real session. Same wall as blocker 1.
 
+## Web features the mobile app was missing (2026-12-12, `feat/mobile-parity`)
+
+Read screen by screen, web `app/(web)/(app)` against mobile `app/(mobile)/m`.
+
+**Already on mobile, nothing to do:** Bo the agent (ordering switch, Approval
+cards, task status, payment follow-through) and the Uber / Ola / Directions
+links. The shell loads `/m` from the live site, so these reach the installed
+app with a web deploy.
+
+**Built on this branch:**
+
+| Area | Web had, mobile did not | Where |
+|---|---|---|
+| Chat | Past chats (open, search, delete); "New chat" did nothing; try again; Bo-specific suggestions; Swiggy reconnect notice | `/m/chat` |
+| Recipe | Cook mode (tick off steps and ingredients, have/need); 1-12 servings; correct scaling of 1/2, 1 1/2 and ½; add to plan; eat out instead; share; "I ate this" | `/m/recipe`, `/m/recipe/cook` |
+| Restaurants | Working filters and sort, the full list (was cut to 5), saving a place. Invented sample places are gone, and so is "Open now": we have no opening hours | `/m/restaurants` |
+| Groceries | "Recently sent" lists, 7 days | `/m/buy`, recorded on `/m/buy/platform` |
+| Planner | Edit every meal of the week; ingredient links per dish | `/m/plan/week` |
+| Diet chart | Adding it used to WIPE the saved week; it now fills gaps unless the user picks "Replace the week". Uses favourite cuisines and fetches ingredients | `/m/plan/diet-chart` |
+| Tracker | Coach insights; editing goals; editing a logged meal; month history | `/m/plan`, `/m/plan/coach` |
+| Account sync | Meals logged, edited or removed, and goals set on mobile, now go to the account | `lib/tracker.ts` |
+| Home | What Bo noticed, recent chats, recently sent lists | `/m` |
+| Saved | Search; opening a saved restaurant; "in Monday's plan" | `/m/saved` |
+| Profile | Dark mode switch | `/m/profile` |
+
+**Still to check with a signed-in account** (tested with stubbed replies only):
+Bo's live chat replies, Coach insights, the diet chart, the Swiggy reconnect
+notice and the account sync. Not yet run inside the iOS or Android shell.
+
+**Left on web on purpose:** Arena (two models side by side). It is Pro-only and
+nobody can buy Pro while `pro_upgrade` is off, so on mobile it would be a dead
+end. Admin is web-only too.
+
 ## The mobile artboard audit — coverage by screen code
 
 Phase 10b claimed "every mobile screen is built to its artboard", and that was

@@ -3,10 +3,10 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ORDERING_OFF, consumeChatHandoff, peekChatHandoff, prefillText } from "@/lib/chat-handoff";
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport } from "ai";
+import { DefaultChatTransport, type UIMessage } from "ai";
 import { chatErrorText, messageText } from "@/lib/ai-messages";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Camera, ArrowUp } from "lucide-react";
+import { Plus, Camera, ArrowUp, History, RotateCcw } from "lucide-react";
 import { useUser } from "@/app/context/UserContext";
 import { getWeightGoal } from "@/lib/preferences";
 import { getStoredBYOK } from "@/lib/byok";
@@ -25,6 +25,9 @@ import { useFeatureFlags } from "@/lib/feature-flags";
 import { createBoTransport, sendAfterApproval } from "@/lib/bo/agent-client";
 import { useBoAgentMode } from "@/lib/bo/agent-mode";
 import { AgentIntro, AgentSwitch } from "@/components/bo/AgentSwitch";
+import { ChatHistorySheet } from "@/components/mobile/ChatHistorySheet";
+import { SwiggyNotice } from "@/components/mobile/SwiggyNotice";
+import { listConversations, saveConversation, type Conversation } from "@/lib/conversation-history";
 
 
 /**
@@ -45,6 +48,15 @@ import { AgentIntro, AgentSwitch } from "@/components/bo/AgentSwitch";
  */
 
 const SUGGESTIONS = ["Butter chicken", "Healthy lunch", "Pizza near me", "20-min veg dinner"];
+/** With ordering on. These only fill the box: the user sends them. */
+const AGENT_SUGGESTIONS = [
+  "Order milk, eggs, and bread on Instamart",
+  "Order biryani from a top-rated place",
+  "Book a DineOut table for 2 tonight",
+  "What's in my Instamart cart right now?",
+];
+
+const newThreadId = () => `c-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** Bo's header status. Idle copy comes from the artboard. */
 const STATUS_IDLE = "Ready when you are";
@@ -81,6 +93,10 @@ function ChatInner() {
   // from a plain link just fills the message box.
   const [handoff] = useState(() => peekChatHandoff(params?.get("h")));
   const [linkText] = useState(() => prefillText(params?.get("q")));
+  /** A past chat to open, from the home screen. It only reads this device's own history. */
+  const [linkedThread] = useState(() => params?.get("c") ?? null);
+  const [threadId, setThreadId] = useState(newThreadId);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   // A key entered here — or on web — lifts the free daily cap. Read once at
   // mount from the shared BYOK slots; when present it rides along in the body
@@ -119,7 +135,7 @@ function ChatInner() {
   // body below). A BYOK key that is invalid comes back 400 and is left to the
   // generic failure path rather than sending the user in a loop to a screen
   // where their key already sits.
-  const { messages, setMessages, sendMessage, status, addToolApprovalResponse } = useChat({
+  const { messages, setMessages, sendMessage, regenerate, status, addToolApprovalResponse } = useChat({
     transport,
     // After the user answers an Approval card, continue the task on its own.
     sendAutomaticallyWhen: boMode ? sendAfterApproval : undefined,
@@ -158,6 +174,17 @@ function ChatInner() {
     setInput("");
   };
 
+  // Save when a turn settles, never mid-stream. The id is stable for the life of
+  // a thread, so this updates one entry in place.
+  useEffect(() => {
+    if (isLoading || messages.length === 0) return;
+    saveConversation({
+      id: threadId,
+      messages: messages.map((m) => ({ id: m.id, role: m.role, content: messageText(m) })),
+      agentMode,
+    });
+  }, [isLoading, messages, threadId, agentMode]);
+
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
 
@@ -194,12 +221,44 @@ function ChatInner() {
   // to plain chat — so flipping the switch starts fresh (the transport swaps
   // with boMode, which gives Bo a new task too).
   const setAgentMode = (next: boolean) => {
-    if (!empty) {
-      setMessages([]);
-      setChatError(null);
-    }
+    if (!empty) startNewThread();
     agentPref.set(next);
   };
+
+  const startNewThread = () => {
+    boConn?.resetTask();
+    setMessages([]);
+    setChatError(null);
+    setThreadId(newThreadId());
+  };
+
+  const openThread = (c: Conversation) => {
+    boConn?.resetTask();
+    // Saved threads are plain text, so old Approval cards cannot come back to life.
+    setMessages(
+      c.messages.map((m): UIMessage => ({
+        id: m.id,
+        role: m.role as "user" | "assistant",
+        parts: [{ type: "text", text: m.content }],
+      })),
+    );
+    setChatError(null);
+    setThreadId(c.id);
+    if (Boolean(c.agentMode) !== agentMode) agentPref.set(Boolean(c.agentMode));
+    setHistoryOpen(false);
+  };
+
+  const threadOpened = useRef(false);
+  useEffect(() => {
+    if (threadOpened.current || !linkedThread) return;
+    const timer = window.setTimeout(() => {
+      threadOpened.current = true;
+      window.history.replaceState({}, "", "/m/chat");
+      const found = listConversations().find((c) => c.id === linkedThread);
+      if (found) openThread(found);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [linkedThread]); // eslint-disable-line react-hooks/exhaustive-deps -- fires once per arrival
 
   return (
     /* The artboard pins the conversation between the header and the tab bar
@@ -247,17 +306,17 @@ function ChatInner() {
             {isLoading ? STATUS_BUSY : STATUS_IDLE}
           </span>
         </span>
-        <button
-          onClick={() => router.push("/m/chat")}
-          className="icon-btn"
-          aria-label="New chat"
-        >
+        <button onClick={() => setHistoryOpen(true)} disabled={isLoading} className="icon-btn" style={{ opacity: isLoading ? 0.5 : 1 }} aria-label="Your chats">
+          <History width={20} height={20} />
+        </button>
+        <button onClick={startNewThread} disabled={isLoading} className="icon-btn" style={{ opacity: isLoading ? 0.5 : 1 }} aria-label="New chat">
           <Plus width={20} height={20} />
         </button>
       </div>
 
       {/* Conversation */}
       <div className="scroll" style={{ flex: 1, padding: "16px 20px 12px" }}>
+        {boMode && <SwiggyNotice />}
         {taskStatus && (
           <div style={{ position: "sticky", top: -16, zIndex: 5, marginBottom: 14 }}>
             <TaskStatusCard status={taskStatus} />
@@ -280,9 +339,9 @@ function ChatInner() {
               </>
             )}
             <div className="hstack" style={{ gap: 8, marginTop: 8, flexWrap: "wrap", justifyContent: "center" }}>
-              {SUGGESTIONS.map((s) => (
-                <button key={s} className="chip" onClick={() => send(s)}>{s}</button>
-              ))}
+              {boMode
+                ? AGENT_SUGGESTIONS.map((s) => <button key={s} className="chip" onClick={() => setInput(s)}>{s}</button>)
+                : SUGGESTIONS.map((s) => <button key={s} className="chip" onClick={() => send(s)}>{s}</button>)}
             </div>
           </div>
         )}
@@ -334,6 +393,16 @@ function ChatInner() {
                 ) : null}
                 {!boMode && data?.restaurantSuggestion?.restaurants?.length ? <RestaurantsCard sugg={data.restaurantSuggestion} onMap={onOpenRestaurants} /> : null}
                 <AgentAttribution parts={m.parts} />
+                {/* Plain chat only: asking Bo again could repeat an order step. */}
+                {!boMode && !isLoading && i === messages.length - 1 && (
+                  <button
+                    className="t-cap hstack"
+                    style={{ gap: 6, background: "none", border: "none", padding: "6px 0", color: "var(--figure-accent)", fontWeight: 700 }}
+                    onClick={() => { setChatError(null); void regenerate({ body: buildBody() }); }}
+                  >
+                    <RotateCcw width={14} height={14} aria-hidden /> Try again
+                  </button>
+                )}
               </div>
             </div>
           );
@@ -388,7 +457,7 @@ function ChatInner() {
             type="button"
             style={{ background: "none", border: "none", padding: 0, color: "var(--m-ink-soft)", display: "grid", placeItems: "center" }}
             aria-label="Log a meal with the camera"
-            onClick={() => router.push("/m/plan")}
+            onClick={() => router.push("/m/log")}
           >
             <Camera width={19} height={19} />
           </button>
@@ -416,6 +485,15 @@ function ChatInner() {
           <AgentSwitch on={agentMode} onChange={setAgentMode} connectHref="/m/settings/connections" disabled={isLoading} />
         )}
       </form>
+
+      {historyOpen && (
+        <ChatHistorySheet
+          currentId={threadId}
+          onOpen={openThread}
+          onDeleted={(id) => { if (id === threadId) startNewThread(); }}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
     </div>
   );
 }

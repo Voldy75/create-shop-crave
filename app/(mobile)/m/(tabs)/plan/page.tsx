@@ -2,12 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Camera } from "lucide-react";
+import { CalendarDays, Camera } from "lucide-react";
 import {
   getMealLogs,
   getNutritionGoals,
-  deleteMealLog,
 } from "@/lib/storage";
+import { removeMeal } from "@/lib/tracker";
+import { TRACKER_SYNC_EVENT } from "@/app/context/UserContext";
+import { GoalsSheet } from "@/components/mobile/GoalsSheet";
+import { MealEditSheet } from "@/components/mobile/MealEditSheet";
+import { MonthSheet } from "@/components/mobile/MonthSheet";
 import { dayTotals, lastNDates, localDateKey, loggingStreak } from "@/lib/nutrition";
 import { Beet } from "@/components/mascots";
 import type { MealLog, MealType, NutritionGoals } from "@/lib/types";
@@ -53,12 +57,21 @@ export default function PlanTracker() {
   const [logs, setLogs] = useState<MealLog[]>([]);
   const [goals, setGoals] = useState<NutritionGoals>(DEFAULT_GOALS);
   const [selected, setSelected] = useState(localDateKey());
+  const [goalsOpen, setGoalsOpen] = useState(false);
+  const [monthOpen, setMonthOpen] = useState(false);
+  const [editing, setEditing] = useState<MealLog | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setLogs(getMealLogs());
-    setGoals(getNutritionGoals() ?? DEFAULT_GOALS);
-    setHydrated(true);
+    const load = () => {
+      setLogs(getMealLogs());
+      setGoals(getNutritionGoals() ?? DEFAULT_GOALS);
+      setHydrated(true);
+    };
+    load();
+    // Signing in pulls the account's meals and goals into this device.
+    window.addEventListener(TRACKER_SYNC_EVENT, load);
+    return () => window.removeEventListener(TRACKER_SYNC_EVENT, load);
   }, []);
 
   useEffect(() => {
@@ -75,19 +88,20 @@ export default function PlanTracker() {
   const pct = Math.min(1, totals.calories / Math.max(1, goals.dailyCalories));
   const over = totals.calories > goals.dailyCalories;
 
-  const onDelete = (id: string) => { deleteMealLog(id); setLogs((p) => p.filter((x) => x.id !== id)); };
+  const onDelete = (id: string) => { removeMeal(id); setLogs((p) => p.filter((x) => x.id !== id)); };
 
   if (!hydrated) return <div style={{ minHeight: "100dvh", background: "var(--m-cream)" }} />;
 
   return (
     <div className="vstack" style={{ minHeight: "100dvh", background: "var(--m-cream)", padding: "calc(env(safe-area-inset-top, 12px) + 10px) 20px 0", gap: 14 }}>
-      {/* Title + Day / Week / Chart */}
+      {/* Title + Day / Week / Chart / Coach */}
       <div className="hstack">
         <span className="t-d2 grow">{selected === today ? "Today" : new Date(selected + "T00:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
         <div className="hstack" style={{ gap: 0, background: "var(--m-cream-2)", borderRadius: 99, padding: 4 }}>
-          <span className="t-cap" style={{ padding: "5px 13px", background: "var(--m-card)", borderRadius: 99, boxShadow: "var(--m-shadow)", color: "var(--m-ink)", fontWeight: 700 }}>Day</span>
+          <span className="t-cap" style={{ padding: "5px 11px", background: "var(--m-card)", borderRadius: 99, boxShadow: "var(--m-shadow)", color: "var(--m-ink)", fontWeight: 700 }}>Day</span>
           <button className="t-cap" onClick={() => router.push("/m/plan/week")} style={segIdle}>Week</button>
           <button className="t-cap" onClick={() => router.push("/m/plan/diet-chart")} style={segIdle}>Chart</button>
+          <button className="t-cap" onClick={() => router.push("/m/plan/coach")} style={segIdle}>Coach</button>
         </div>
       </div>
 
@@ -134,6 +148,11 @@ export default function PlanTracker() {
           </div>
         </div>
 
+        <div className="hstack" style={{ gap: 8 }}>
+          <button className="chip" onClick={() => setGoalsOpen(true)}>Edit goals</button>
+          <button className="chip" onClick={() => setMonthOpen(true)}><CalendarDays width={15} height={15} aria-hidden /> Month</button>
+        </div>
+
         {/* Logged meals */}
         <div className="hstack" style={{ justifyContent: "space-between" }}>
           <span className="t-h1">Logged meals</span>
@@ -165,9 +184,14 @@ export default function PlanTracker() {
             </div>
             <div className="vstack" style={{ alignItems: "flex-end", gap: 0, flex: "none" }}>
               <span className="t-h2">{Math.round(m.calories)}</span>
-              <button onClick={() => onDelete(m.id)} className="t-cap" style={{ background: "none", border: "none", padding: 0 }}>
-                remove
-              </button>
+              <div className="hstack" style={{ gap: 12 }}>
+                <button onClick={() => setEditing(m)} aria-label={`Edit ${m.name}`} className="t-cap" style={{ background: "none", border: "none", padding: "6px 0", color: "var(--figure-accent)" }}>
+                  edit
+                </button>
+                <button onClick={() => onDelete(m.id)} aria-label={`Remove ${m.name}`} className="t-cap" style={{ background: "none", border: "none", padding: "6px 0" }}>
+                  remove
+                </button>
+              </div>
             </div>
           </div>
         ))}
@@ -195,12 +219,15 @@ export default function PlanTracker() {
         </div>
       </div>
 
+      {goalsOpen && <GoalsSheet onClose={() => setGoalsOpen(false)} onSaved={setGoals} />}
+      {monthOpen && <MonthSheet logs={logs} goal={goals.dailyCalories} selected={selected} onSelect={setSelected} onClose={() => setMonthOpen(false)} />}
+      {editing && <MealEditSheet log={editing} onClose={() => setEditing(null)} onSaved={() => setLogs(getMealLogs())} />}
     </div>
   );
 }
 
 const segIdle: React.CSSProperties = {
-  padding: "5px 13px",
+  padding: "5px 9px",
   background: "none",
   border: "none",
   borderRadius: 99,

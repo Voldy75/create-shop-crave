@@ -33,38 +33,11 @@ import { setActiveRecipe, setBuyList } from "@/lib/mobile-handoff";
 import { looksPantry } from "@/lib/pantry";
 import { foodImage } from "@/lib/food-images";
 import { parseNumeric } from "@/lib/nutrition";
+import { scaleQuantity } from "@/lib/scale-recipe";
 import { mascotComponentFor } from "@/lib/ingredient-mascot";
 import type { Ingredient, RecipeData } from "@/lib/types";
 
 type Tab = "ingredients" | "instructions";
-
-/**
- * Scale a free-text quantity. Only a leading number (incl. "1 1/2", "½", "0.5")
- * is touched; anything without one — "a pinch", "to taste" — is returned as-is.
- */
-const VULGAR: Record<string, number> = { "½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75 };
-
-function scaleQuantity(q: string | undefined, factor: number): string | undefined {
-  if (!q || factor === 1) return q;
-  const trimmed = q.trim();
-
-  const vulgarMatch = trimmed.match(/^([½⅓⅔¼¾])\s*(.*)$/);
-  if (vulgarMatch) return `${fmt(VULGAR[vulgarMatch[1]] * factor)} ${vulgarMatch[2]}`.trim();
-
-  const mixed = trimmed.match(/^(\d+)\s+(\d+)\/(\d+)\s*(.*)$/);
-  if (mixed) {
-    const value = (Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3])) * factor;
-    return `${fmt(value)} ${mixed[4]}`.trim();
-  }
-
-  const frac = trimmed.match(/^(\d+)\/(\d+)\s*(.*)$/);
-  if (frac) return `${fmt((Number(frac[1]) / Number(frac[2])) * factor)} ${frac[3]}`.trim();
-
-  const plain = trimmed.match(/^(\d+(?:\.\d+)?)\s*(.*)$/);
-  if (plain) return `${fmt(Number(plain[1]) * factor)} ${plain[2]}`.trim();
-
-  return q;
-}
 
 /** Add or drop a key, returning a NEW Set so React sees the change. */
 function toggled<T>(prev: Set<T>, key: T): Set<T> {
@@ -72,11 +45,6 @@ function toggled<T>(prev: Set<T>, key: T): Set<T> {
   if (next.has(key)) next.delete(key);
   else next.add(key);
   return next;
-}
-
-function fmt(n: number): string {
-  const rounded = Math.round(n * 100) / 100;
-  return Number.isInteger(rounded) ? String(rounded) : String(rounded);
 }
 
 export default function CookPage({ params }: { params: Promise<{ slug: string }> }) {

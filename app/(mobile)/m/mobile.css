@@ -477,3 +477,12 @@ a { color: inherit; text-decoration: none; }
 .pf-goal.is-on{box-shadow:inset 0 0 0 2.5px var(--m-forest)}
 [data-theme="dark"] .pf-goal.is-on{box-shadow:inset 0 0 0 2.5px var(--m-lime)}
 .pf-goal:focus-visible{outline:2.5px solid var(--figure-accent);outline-offset:2px}
+
+/* The shared Bo components spin their loader with this Tailwind name. */
+.animate-spin { animation: dl-rot .8s linear infinite; }
+
+/* No Tailwind reset in this tree: drop the browser's own button border. */
+button.chip { border: none; }
+
+/* One line, cut with an ellipsis. */
+.clip { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
