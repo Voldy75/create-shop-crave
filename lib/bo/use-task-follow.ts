@@ -14,7 +14,7 @@ export type PaymentOutcome = "pending" | "success" | "failed" | "refund" | "time
 
 export interface TaskFollow {
   status: string;
-  payment: { result: PaymentOutcome; amount: string | null; startedAt: string } | null;
+  payment: { result: PaymentOutcome; amount: string | null; startedAt: string; /** Swiggy login stopped working: the user must reconnect. */ reconnect?: boolean } | null;
 }
 
 const EVERY_MS = 10_000;

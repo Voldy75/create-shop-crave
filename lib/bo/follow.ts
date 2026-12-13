@@ -21,12 +21,17 @@
  * The outcome reaches the user three ways: the task status (the chat's
  * status strip polls it), a push notification on the channels they turned
  * on, and a line in Bo's instructions on the next turn.
+ *
+ * If Swiggy stops accepting the user's login mid-watch, the payment stays
+ * open, needsReconnect is set and the user is told once. The chat's status
+ * poll keeps restarting the watch, so reconnecting is enough to finish it.
  */
 
 import type { OpenServer } from "@/lib/mcp/client";
 import { connectProvider, closeAll } from "@/lib/mcp/client";
 import { activeProviders } from "@/lib/mcp/registry";
 import { ensureFreshConnection } from "@/lib/mcp/connections";
+import { mcpErrorKind } from "@/lib/mcp/errors";
 import { resultText } from "@/lib/bo/approval";
 import { addTaskEvent, getTask, logId, updatePlanIfUnchanged } from "@/lib/bo/tasks";
 import { notifyUser } from "@/lib/bo/notify";
@@ -55,6 +60,8 @@ export interface PaymentWatch {
   maxMs?: number;
   startedAt: string;
   leaseUntil?: string;
+  /** Swiggy refused the user's login, so the payment can't be checked. */
+  needsReconnect?: boolean;
   result?: PaymentResult;
   endedAt?: string;
 }
@@ -226,19 +233,31 @@ export interface WatchDeps {
   updatePlanIfUnchanged: typeof updatePlanIfUnchanged;
   addTaskEvent: typeof addTaskEvent;
   notifyUser: typeof notifyUser;
-  openSwiggy: (userId: string, callbackUrl: (providerId: string) => string) => Promise<OpenServer[]>;
+  openSwiggy: typeof openSwiggy;
   closeAll: typeof closeAll;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
 }
 
-async function openSwiggy(userId: string, callbackUrl: (providerId: string) => string): Promise<OpenServer[]> {
-  for (const p of await activeProviders()) {
+/** `loginLost`: nothing opened because the user's Swiggy login is gone or refused. */
+async function openSwiggy(userId: string, callbackUrl: (providerId: string) => string): Promise<{ open: OpenServer[]; loginLost: boolean }> {
+  const providers = await activeProviders();
+  for (const p of providers) {
     const fresh = await ensureFreshConnection(userId, p, callbackUrl(p.id));
-    if (fresh.status === "ok") return connectProvider(p.id, fresh.connection.accessToken);
+    if (fresh.status !== "ok") continue;
+    let loginLost = false;
+    const open = await connectProvider(p.id, fresh.connection.accessToken, (e) => {
+      if (mcpErrorKind(e) === "reconnect") loginLost = true;
+    });
+    return { open, loginLost };
   }
-  return [];
+  return { open: [], loginLost: providers.length > 0 };
 }
+
+const RECONNECT = {
+  title: "Reconnect Swiggy",
+  body: "Your Swiggy login stopped working, so Bo can’t check your payment. If you paid, check the Swiggy app before ordering again.",
+};
 
 const MESSAGES: Record<PaymentResult, { title: string; body: (w: PaymentWatch) => string; status: "tracking" | "planning" | "failed" }> = {
   success: {
@@ -296,26 +315,45 @@ export async function watchPayment(
   };
   const { sleep } = d;
   let open: OpenServer[] = [];
+  let loginLost = false;
+  /** This run took the lease, so a live lease is its own, not another watcher's. */
+  let holding = false;
+  /** Swiggy answered in this run, so the login works. */
+  let checked = false;
   let errors = 0;
+  /** Out of tries on a refused login: leave the payment open and tell the user, once. */
+  const askToReconnect = async () => {
+    const task = await d.getTask(userId, taskId);
+    const w = (task?.plan?.payment ?? null) as PaymentWatch | null;
+    if (!task || !w || w.result || w.needsReconnect) return;
+    // The lease stays until it runs out, so the poll doesn't retry at once.
+    if (await d.updatePlanIfUnchanged(userId, taskId, task.updated_at, { ...task.plan, payment: { ...w, needsReconnect: true } })) {
+      await d.notifyUser(userId, taskId, RECONNECT);
+    }
+  };
   try {
     for (;;) {
       const task = await d.getTask(userId, taskId);
       const w = (task?.plan?.payment ?? null) as PaymentWatch | null;
       if (!task || !w || w.result) return;
       const now = d.now();
-      if (w.leaseUntil && Date.parse(w.leaseUntil) > now && !open.length) return;
+      if (w.leaseUntil && Date.parse(w.leaseUntil) > now && !holding) return;
       if (now + CADENCE_MS > deadline) {
         // Out of time for this run: hand the watch to the next one.
         await d.updatePlanIfUnchanged(userId, taskId, task.updated_at, { ...task.plan, payment: { ...w, leaseUntil: undefined } });
         return;
       }
-      const lease = { ...w, leaseUntil: new Date(now + LEASE_MS).toISOString() };
+      const lease: PaymentWatch = { ...w, leaseUntil: new Date(now + LEASE_MS).toISOString(), ...(checked ? { needsReconnect: undefined } : {}) };
       if (!(await d.updatePlanIfUnchanged(userId, taskId, task.updated_at, { ...task.plan, payment: lease }))) return;
+      holding = true;
 
-      if (!open.length) open = await d.openSwiggy(userId, callbackUrl);
+      if (!open.length) ({ open, loginLost } = await d.openSwiggy(userId, callbackUrl));
       const server = open.find((o) => o.serviceKey === w.service);
       if (!server) {
-        if (++errors >= MAX_ERRORS) return;
+        if (++errors >= MAX_ERRORS) {
+          if (loginLost) await askToReconnect();
+          return;
+        }
         await sleep(CADENCE_MS);
         continue;
       }
@@ -341,9 +379,14 @@ export async function watchPayment(
           if (result === "timeout" && !failed && confirmedPlaced(c)) result = "success";
         }
         errors = 0;
+        checked = true;
       } catch (err) {
         console.error(`bo[${logId(userId)}] payment watch step failed:`, err instanceof Error ? err.message.slice(0, 200) : err);
         if (++errors >= MAX_ERRORS) {
+          if (mcpErrorKind(err) === "reconnect") {
+            await askToReconnect();
+            return;
+          }
           const fresh = await d.getTask(userId, taskId);
           if (fresh) await d.updatePlanIfUnchanged(userId, taskId, fresh.updated_at, { ...fresh.plan, payment: { ...lease, leaseUntil: undefined } });
           return;
@@ -360,7 +403,7 @@ export async function watchPayment(
       const fresh = await d.getTask(userId, taskId);
       if (!fresh) return;
       const m = MESSAGES[result];
-      const ended: PaymentWatch = { ...lease, leaseUntil: undefined, result, endedAt: new Date().toISOString() };
+      const ended: PaymentWatch = { ...lease, leaseUntil: undefined, needsReconnect: undefined, result, endedAt: new Date().toISOString() };
       await d.updatePlanIfUnchanged(userId, taskId, fresh.updated_at, { ...fresh.plan, payment: ended }, m.status);
       await d.notifyUser(userId, taskId, { title: m.title, body: m.body(w) });
       return;
@@ -387,6 +430,9 @@ export function paymentLine(plan: Record<string, unknown> | undefined): string |
     case "timeout":
       return `PAYMENT (checked by meshi): the payment for ${id} timed out; meshi closed it with confirm_order. If the user says they paid, tell them to check the order in the Swiggy app, and do not order again until they have. Otherwise, if they still want it, start again from the cart.`;
     default:
+      if (w.needsReconnect) {
+        return `PAYMENT: Swiggy stopped accepting the user's login before the UPI payment for ${id} could be checked, so it is NOT known whether they paid. meshi checks again by itself now that they are back. Do not say it is placed or failed, and do not order again until this is settled or the user has checked the Swiggy app.`;
+      }
       return `PAYMENT: meshi is watching the UPI payment for ${id} and will confirm the order by itself when it succeeds. Do not call check_payment_status or confirm_order; tell the user it updates on its own.`;
   }
 }

@@ -51,8 +51,7 @@ HISTORICAL — the index directly below is the current picture.
    app with a Swiggy login that has really expired.
 3. The remaining fixes in the private audit report, in its order. **Work
    through it before any launch step in section A (A1, A4).** Its two approval
-   card items are done on `fix/bo-approval-details` (test:
-   `npx vitest run lib/bo`):
+   card items are PR #66, live 2026-12-12 (test: `npx vitest run lib/bo`):
    - The card's facts are read from Swiggy, never from Bo: the saved address the
      order goes to, and for Dineout the restaurant, time, deal and price
      (`get_available_slots` sends its slots only in `_meta`). All of it is read
@@ -62,14 +61,24 @@ HISTORICAL — the index directly below is the current picture.
    - Dineout bill payment (`cartType: DINEOUT`) is refused.
    - **Not verified live:** any card after this change. Check one Instamart,
      one Food and one free Dineout card, tapping Change.
-   Sign-out now clears this device (`clearLocalAccountData`), done on
-   `fix/sign-out-local-data` (test: `npx vitest run lib/account-client`):
+   Sign-out now clears this device (`clearLocalAccountData`), PR #67, live
+   2026-12-13 (test: `npx vitest run lib/account-client`):
    - It uploads meals the account lacks, asks first, then wipes. Leave with a
      full page load after `signOut()` returns true.
    - `crave_deviceOwner` ties local data to one account; a different account
      signing in clears it before any sync.
    - Signing in on an empty device restores diet, allergies and tastes from Bo's
      saved profile. Without that consent, the user must set them again.
+   Two Bo follow-ups, on `fix/bo-single-use-approval` (test: `npx vitest run lib/bo`):
+   - An approval works once: `claimApproval` stamps `usedAt` on the request's
+     event just before Swiggy is called. No schema change. A failed call uses it
+     up too, so Bo has to ask again.
+   - If the Swiggy login stops working while a UPI payment is pending
+     (`needsReconnect` in `plan.payment`), the status strip and one push say so,
+     and the watch finishes by itself after a reconnect, when the chat is open.
+   - The payment watcher now really retries a failed connection; its own lease
+     used to stop it after one try.
+   - **Not verified live:** either one with a real order.
 4. "Dine out", "Order via agent" and the DineOut button on cards INSIDE web chat
    may do nothing: they navigate to `/chat`, which is already open and reads
    the URL only on mount. Read from code, not tested; older than #62.
