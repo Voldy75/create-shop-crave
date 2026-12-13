@@ -7,7 +7,8 @@
 
 export interface JoinInstructions {
   to: string;        // human-readable Twilio sandbox number (e.g. "+14155238886")
-  text: string;      // "join <code>"
+  join: string | null; // "join <code>", first, when the number is Twilio's sandbox
+  code: string;      // the user's own code, which confirms the number is theirs
 }
 
 export interface EnrollResult {
@@ -17,7 +18,8 @@ export interface EnrollResult {
   reason?: string;
 }
 
-export async function enrollWhatsApp(phone: string): Promise<EnrollResult> {
+/** Turn WhatsApp on with `phone`, or with the number already saved. */
+export async function enrollWhatsApp(phone?: string): Promise<EnrollResult> {
   const res = await fetch("/api/notifications/whatsapp/enroll", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

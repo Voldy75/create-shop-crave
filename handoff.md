@@ -70,9 +70,10 @@ HISTORICAL — the index directly below is the current picture.
    - The new mobile screens signed in (#68), on a real iPhone and on Android.
    - The first admin save on Plans, Flags, MCP providers and Config (item 5
      above).
-2. **The rest of the private audit report**: items 7, 8, 15, 18, 19, 20 and its
-   hardening list. Do these before A4 (store release). Its payment items are
-   done in code (#72), but no real payment has been made.
+2. **The rest of the private audit report.** All 20 numbered items are done in
+   code; the last six are in PR #76 (see "Notifications" below). Left: the SQL
+   step named there, then its "needs validation" and hardening lists. Do these
+   before A4 (store release). No real payment has been made yet.
 3. zod 3 → 4, as its own PR, with a live AI check.
 
 **Buttons on cards inside web chat** ("Dine out", "Order via agent", "Book a
@@ -148,6 +149,29 @@ browser with a stand-in account and stubbed replies, not with the real Bo.
 - When an account or its usage cannot be read, AI and ordering ask the user
   to try again. Everything else keeps working.
 - **Not verified live:** any real payment, and Bo's Stop button on Vercel.
+
+**Notifications, PR #76, 2026-12-13**
+(`npx vitest run lib/notifications-server lib/push-client`)
+- WhatsApp goes live when the user texts their own code (shown in Settings)
+  from that number. `TWILIO_AUTH_TOKEN` makes the codes: after rotating it,
+  anyone still waiting has to open Settings for a new one. Connected numbers
+  are not affected.
+- STOP applies to every account holding the number. One account per number;
+  the last one to confirm it keeps it.
+- Settings are changed through `/api/notifications/*`, not from the browser.
+- Web push goes only to known browser push services (`isPushService` in
+  `lib/web-push.ts`). If a browser is refused, the subscribe route logs its host.
+- The nightly job needs the `Authorization: Bearer` header (no `?token=`),
+  skips accounts that are not active, and handles five users at a time.
+- Banning a user also stops their login renewing. Someone banned before this:
+  save their status again to apply it.
+- **SQL to run on production AFTER the code is live, in this order:**
+  `scripts/sql/notifications.sql`, then `scripts/sql/swiggy-tokens.sql`. Both
+  can be re-run. Never before the code: the old settings screens write directly.
+  Tested on a local Postgres 16, not on Supabase.
+- `chat-usage.sql` no longer defines `check_and_increment_usage`; a new
+  database needs `admin-console.sql` after it.
+- **Not verified live:** a real WhatsApp message or push.
 
 ## Goal
 

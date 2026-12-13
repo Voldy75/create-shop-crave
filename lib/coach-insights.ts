@@ -200,6 +200,7 @@ export async function composeNudge(args: PromptArgs): Promise<Nudge | null> {
       output: Output.object({ schema: NudgeResponse }),
       instructions: system,
       prompt,
+      abortSignal: AbortSignal.timeout(30_000),
     });
     return output;
   } catch (err) {

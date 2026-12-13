@@ -22,6 +22,16 @@ function ensureConfigured() {
   configured = true;
 }
 
+// Where browsers' push subscriptions point: Chrome and most others, Firefox,
+// Edge, Safari. A browser missing here is logged by the subscribe route.
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|android\.googleapis\.com|jmt17\.google\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)+notify\.windows\.com|([a-z0-9-]+\.)*push\.apple\.com)$/;
+
+export function isPushService(endpoint: unknown): boolean {
+  if (typeof endpoint !== "string" || !URL.canParse(endpoint)) return false;
+  const u = new URL(endpoint);
+  return u.protocol === "https:" && !u.port && !u.username && !u.password && PUSH_HOSTS.test(u.hostname);
+}
+
 export interface PushPayload {
   title: string;
   body: string;
@@ -41,12 +51,15 @@ export async function sendPush(
   subscription: PushSubscriptionJSON,
   payload: PushPayload,
 ): Promise<SendPushResult> {
-  ensureConfigured();
+  // Checked here as well as on subscribe: rows can be older than that check.
+  if (!isPushService(subscription.endpoint)) return { ok: false, gone: true, error: "unknown_push_service" };
   try {
+    ensureConfigured();
     await webpush.sendNotification(
       subscription as VapidSubscription,
       JSON.stringify(payload),
-      { TTL: 24 * 60 * 60 }, // drop the notification if not delivered within 24h
+      // Drop the notification if not delivered within 24h; give up on a silent service after 10 s.
+      { TTL: 24 * 60 * 60, timeout: 10_000 },
     );
     return { ok: true };
   } catch (e) {
@@ -56,6 +69,6 @@ export async function sendPush(
     if (status === 404 || status === 410) {
       return { ok: false, gone: true, status };
     }
-    return { ok: false, status, error: err.body || err.message };
+    return { ok: false, status, error: err.message };
   }
 }

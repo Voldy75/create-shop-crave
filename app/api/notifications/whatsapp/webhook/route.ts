@@ -1,5 +1,5 @@
 import { createServiceClient } from "@/lib/supabase/server";
-import { validateTwilioSignature } from "@/lib/twilio";
+import { validateTwilioSignature, whatsappCode } from "@/lib/twilio";
 
 export const maxDuration = 10;
 
@@ -11,13 +11,12 @@ export const maxDuration = 10;
  *   To:   "whatsapp:+14155238886"
  *   Body: "join silly-rabbit"  (or any subsequent user message)
  *
- * What we do:
- *   - Match `From` (minus prefix) against notification_subscriptions.phone_e164
- *   - If found:
- *       - status 'pending' → flip to 'active' (the user just joined)
- *       - any inbound → bump last_inbound_at (refreshes 24h send window)
- *       - "STOP" / "STOPALL" / "UNSUBSCRIBE" → flip to 'revoked' + disable
- *   - If not found: log + ignore (can't match the user, they need to enroll via Settings)
+ * What we do, for every row saved with that phone (`From` minus prefix):
+ *   - the user's own code from Settings → that row is 'active'; any other
+ *     account holding the number loses it
+ *   - "STOP" / "STOPALL" / "UNSUBSCRIBE" → nothing is sent to this number
+ *   - "START" → a number that was active before STOP is active again
+ *   - anything → bump last_inbound_at (refreshes the 24h send window)
  *
  * Always returns 200 with empty TwiML so Twilio doesn't retry. We respond with
  * an empty <Response/> to suppress the default auto-reply.
@@ -53,41 +52,41 @@ export async function POST(req: Request) {
 
   const supabase = await createServiceClient();
 
-  const { data: sub, error } = await supabase
-    .from("notification_subscriptions")
-    .select("user_id, whatsapp_status, whatsapp_enabled")
-    .eq("phone_e164", from)
-    .maybeSingle();
-  if (error) {
-    console.error("webhook lookup:", error.message);
-    return new Response(TWIML_EMPTY, { headers: TWIML_HEADERS });
-  }
-  if (!sub) {
-    // Phone hasn't been registered in Settings yet — nothing to do.
-    return new Response(TWIML_EMPTY, { headers: TWIML_HEADERS });
-  }
-
-  // Compute the next state
   const now = new Date().toISOString();
-  let patch: Record<string, unknown> = { last_inbound_at: now, updated_at: now };
+  const onPhone = (patch: Record<string, unknown>) =>
+    supabase.from("notification_subscriptions").update({ ...patch, updated_at: now }).eq("phone_e164", from);
+  const failed = (step: string, error: { message: string } | null) => {
+    if (error) console.error(`webhook ${step}:`, error.message);
+    return !!error;
+  };
 
   if (STOP_WORDS.has(bodyLower)) {
-    patch = { ...patch, whatsapp_status: "revoked", whatsapp_enabled: false };
-  } else if (sub.whatsapp_status === "pending") {
-    // First inbound from a pending user — they joined.
-    patch = { ...patch, whatsapp_status: "active" };
-  } else if (sub.whatsapp_status === "revoked" && bodyLower === "start") {
-    // Allow re-opt-in via "START" if previously revoked.
-    patch = { ...patch, whatsapp_status: "active", whatsapp_enabled: true };
+    // 'revoked' remembers the number was confirmed, so START can undo it.
+    failed("stop", (await onPhone({ whatsapp_enabled: false, whatsapp_status: "revoked" }).in("whatsapp_status", ["active", "revoked"])).error);
+    failed("stop", (await onPhone({ whatsapp_enabled: false, whatsapp_status: "none" }).eq("whatsapp_status", "pending")).error);
+  } else if (bodyLower === "start") {
+    failed("start", (await onPhone({ whatsapp_enabled: true, whatsapp_status: "active" }).eq("whatsapp_status", "revoked")).error);
+  } else {
+    const { data: pending, error } = await supabase
+      .from("notification_subscriptions")
+      .select("user_id")
+      .eq("phone_e164", from)
+      .eq("whatsapp_status", "pending");
+    failed("lookup", error);
+    const text = bodyText.toUpperCase().replace(/\s+/g, " ");
+    const match = (pending ?? []).find((r) => {
+      const code = whatsappCode(r.user_id as string, from);
+      return !!code && text.includes(code);
+    });
+    if (match) {
+      // One account per number: release the others first.
+      const released = await onPhone({ whatsapp_enabled: false, whatsapp_status: "none" }).neq("user_id", match.user_id);
+      if (!failed("release", released.error)) {
+        failed("confirm", (await onPhone({ whatsapp_status: "active" }).eq("user_id", match.user_id)).error);
+      }
+    }
   }
-
-  const { error: updateError } = await supabase
-    .from("notification_subscriptions")
-    .update(patch)
-    .eq("user_id", sub.user_id);
-  if (updateError) {
-    console.error("webhook update:", updateError.message);
-  }
+  failed("touch", (await onPhone({ last_inbound_at: now })).error);
 
   return new Response(TWIML_EMPTY, { headers: TWIML_HEADERS });
 }

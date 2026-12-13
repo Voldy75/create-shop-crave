@@ -77,29 +77,29 @@ beforeEach(() => {
 
 describe("signing out", () => {
   it("stops this browser", async () => {
-    browser("https://push/1");
-    rows = [{ user_id: "user-a", web_push_enabled: true, web_push_subscription: sub("https://push/1") }];
+    browser("https://fcm.googleapis.com/1");
+    rows = [{ user_id: "user-a", web_push_enabled: true, web_push_subscription: sub("https://fcm.googleapis.com/1") }];
     await releaseDevicePush("user-a");
     expect(rows[0]).toMatchObject({ web_push_enabled: false, web_push_subscription: null });
     expect(unsubscribe).toHaveBeenCalledOnce();
   });
 
   it("leaves the account's other browser on", async () => {
-    browser("https://push/1");
-    rows = [{ user_id: "user-a", web_push_enabled: true, web_push_subscription: sub("https://push/2") }];
+    browser("https://fcm.googleapis.com/1");
+    rows = [{ user_id: "user-a", web_push_enabled: true, web_push_subscription: sub("https://fcm.googleapis.com/2") }];
     await releaseDevicePush("user-a");
     expect(rows[0].web_push_enabled).toBe(true);
   });
 
   it("still unsubscribes the browser when the server can't be updated", async () => {
-    browser("https://push/1");
+    browser("https://fcm.googleapis.com/1");
     failUpdates = true;
     await releaseDevicePush("user-a");
     expect(unsubscribe).toHaveBeenCalledOnce();
   });
 
   it("does not hang on a browser that never answers", async () => {
-    browser("https://push/1");
+    browser("https://fcm.googleapis.com/1");
     unsubscribe.mockReturnValueOnce(new Promise(() => {}));
     await releaseDevicePush("user-a", 20);
   });
@@ -125,9 +125,9 @@ describe("a device belongs to the last account that registered it", () => {
   });
 
   it("browser", async () => {
-    await subscribeBrowser(post({ subscription: sub("https://push/1") }));
+    await subscribeBrowser(post({ subscription: sub("https://fcm.googleapis.com/1") }));
     me = "user-b";
-    expect((await subscribeBrowser(post({ subscription: sub("https://push/1") }))).status).toBe(200);
+    expect((await subscribeBrowser(post({ subscription: sub("https://fcm.googleapis.com/1") }))).status).toBe(200);
     expect(rows.map((r) => r.web_push_enabled)).toEqual([false, true]);
   });
 

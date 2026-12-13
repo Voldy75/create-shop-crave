@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Bell, MessageCircle, Loader2, Send } from "lucide-react";
 import { useUser } from "@/app/context/UserContext";
-import { getMySubscription, upsertMySubscription } from "@/lib/notifications-client";
+import { getMySubscription } from "@/lib/notifications-client";
 import { enableWebPush, disableWebPush, isPushSupported, pushPermission, sendTestPush } from "@/lib/push-client";
 import { enrollWhatsApp, disableWhatsApp, sendWhatsAppTest, type JoinInstructions } from "@/lib/whatsapp-client";
 import { Switch } from "@/components/mobile/Switch";
@@ -137,26 +137,29 @@ export default function MobileNotifications() {
         setNote("WhatsApp turned off.");
         return;
       }
-      // Flipping the flag on is all that's needed when a phone already
-      // exists; otherwise the JOIN form below renders itself.
-      const next = await upsertMySubscription({ whatsappEnabled: true });
-      if (next) setSub(next);
+      // With no number saved, the form below renders itself.
+      await turnOn();
     } finally {
       setBusy(null);
     }
   };
 
-  const enroll = async () => {
+  /** With `phone`, saves it; without, uses the number already saved. */
+  const turnOn = async (phone?: string) => {
+    const result = await enrollWhatsApp(phone);
+    if (!result.ok) {
+      setNote(result.reason || "Couldn't turn WhatsApp on — try again.");
+      return;
+    }
+    setJoin(result.joinInstructions ?? null);
+    setSub(await getMySubscription());
+  };
+
+  const enroll = async (phone?: string) => {
     setBusy("whatsapp");
     setNote(null);
     try {
-      const result = await enrollWhatsApp(phoneInput);
-      if (!result.ok) {
-        setNote(result.reason || "That number didn't look right.");
-        return;
-      }
-      setJoin(result.joinInstructions ?? null);
-      setSub(await getMySubscription());
+      await turnOn(phone);
     } finally {
       setBusy(null);
     }
@@ -176,11 +179,12 @@ export default function MobileNotifications() {
     setBusy("wtest");
     try {
       const r = await sendWhatsAppTest();
+      if (r.channelClosed) setSub(await getMySubscription());
       setNote(
         r.ok
           ? "Test sent — check WhatsApp."
           : r.channelClosed
-            ? "WhatsApp's 24h window has closed. Message the sandbox number again to reopen it."
+            ? "WhatsApp's 24h window has closed. Send your code again to reopen it."
             : `Test failed: ${r.reason}`,
       );
     } finally {
@@ -206,6 +210,7 @@ export default function MobileNotifications() {
   const pushOn = sub?.webPushEnabled ?? false;
   const waOn = sub?.whatsappEnabled ?? false;
   const waActive = sub?.whatsappStatus === "active";
+  const waPending = waOn && sub?.whatsappStatus === "pending";
   const needsPhone = waOn && !sub?.phoneE164;
 
   return (
@@ -296,18 +301,23 @@ export default function MobileNotifications() {
             value={phoneInput}
             onChange={(e) => setPhoneInput(e.target.value)}
           />
-          <button className="pill-primary pill-sm" onClick={enroll} disabled={!phoneInput.trim() || busy === "whatsapp"}>
+          <button className="pill-primary pill-sm" onClick={() => enroll(phoneInput)} disabled={!phoneInput.trim() || busy === "whatsapp"}>
             Save number
           </button>
         </div>
       )}
 
-      {join && (
+      {waPending && join && (
         <div className="card tint-green" style={{ boxShadow: "none", padding: 14 }}>
           <span className="t-body" style={{ color: "var(--text-forest-2)" }}>
-            One more step — send <b>{join.text}</b> to <b>{join.to}</b> on WhatsApp. Bo goes live the moment it lands.
+            On WhatsApp, message <b>{join.to}</b>:{join.join && <> first <b>{join.join}</b>, then</>} <b>{join.code}</b>. Bo goes live the moment your code lands.
           </span>
         </div>
+      )}
+      {waPending && !join && (
+        <button className="pill-secondary pill-sm" style={{ alignSelf: "flex-start" }} onClick={() => enroll()} disabled={busy === "whatsapp"}>
+          Show my WhatsApp code
+        </button>
       )}
 
       {waActive && (

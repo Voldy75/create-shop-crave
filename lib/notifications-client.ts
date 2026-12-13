@@ -1,9 +1,7 @@
 /**
- * Client-side helpers for reading + updating the current user's notification
- * preferences via the Supabase browser client. RLS enforces the per-user scope.
- *
- * The Settings page is the only consumer today; PR B and PR C will wire push
- * subscription JSON and WhatsApp opt-in onto the same row.
+ * Reads the current user's notification settings through the Supabase browser
+ * client (RLS keeps it to their own row). Changes go through
+ * /api/notifications/*: the browser may only clear this device's push details.
  */
 
 import { createClient } from "@/lib/supabase/client";
@@ -49,41 +47,4 @@ export async function getMySubscription(): Promise<NotificationSubscription | nu
   }
   if (!data) return null;
   return rowToSub(data as Row);
-}
-
-/** Upsert the current user's row. Touches updated_at via the DB default semantics. */
-export async function upsertMySubscription(
-  patch: Partial<Omit<NotificationSubscription, "userId" | "updatedAt">>,
-): Promise<NotificationSubscription | null> {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return null;
-  const dbPatch: Record<string, unknown> = { user_id: user.id, updated_at: new Date().toISOString() };
-  if ("webPushEnabled" in patch) dbPatch.web_push_enabled = patch.webPushEnabled;
-  if ("webPushSubscription" in patch) dbPatch.web_push_subscription = patch.webPushSubscription;
-  if ("whatsappEnabled" in patch) dbPatch.whatsapp_enabled = patch.whatsappEnabled;
-  if ("phoneE164" in patch) dbPatch.phone_e164 = patch.phoneE164;
-  if ("whatsappStatus" in patch) dbPatch.whatsapp_status = patch.whatsappStatus;
-
-  const { data, error } = await supabase
-    .from("notification_subscriptions")
-    .upsert(dbPatch, { onConflict: "user_id" })
-    .select()
-    .single();
-  if (error) {
-    console.error("upsertMySubscription:", error.message);
-    return null;
-  }
-  return rowToSub(data as Row);
-}
-
-/** Normalize a phone string to E.164 (e.g. "+919876543210"). Returns null if invalid. */
-export function normalizeE164(input: string, defaultCountryCode = "91"): string | null {
-  const digits = input.replace(/\D+/g, "");
-  if (digits.length === 0) return null;
-  // Already includes country code (10+ digits with leading country prefix)
-  if (digits.length >= 11) return `+${digits}`;
-  // Bare 10-digit Indian number — prepend default country code
-  if (digits.length === 10) return `+${defaultCountryCode}${digits}`;
-  return null;
 }

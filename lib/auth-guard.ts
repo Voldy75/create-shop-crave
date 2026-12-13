@@ -79,6 +79,10 @@ async function loadProfile(userId: string): Promise<GuardProfile> {
   }
 }
 
+function accountSuspended(): Response {
+  return Response.json({ error: "Account suspended", code: "account_banned" }, { status: 403 });
+}
+
 /** 401 without a session; 403 when the account is banned. */
 function authUnavailable(): Response {
   return Response.json(
@@ -96,6 +100,7 @@ export async function requireUser(): Promise<GuardResult | Response> {
     // 401 made the web chat send a signed-in user to "/" mid-conversation
     // (seen 2026-10-28, ECONNRESET). Say "try again" instead.
     if (res.error && (isAuthRetryableFetchError(res.error) || (res.error.status ?? 0) >= 500)) return authUnavailable();
+    if (res.error?.code === "user_banned") return accountSuspended();
     user = res.data.user;
   } catch {
     return authUnavailable();
@@ -108,10 +113,7 @@ export async function requireUser(): Promise<GuardResult | Response> {
   const profile = await loadProfile(user.id);
 
   if (profile.status === "banned") {
-    return Response.json(
-      { error: "Account suspended", code: "account_banned" },
-      { status: 403 }
-    );
+    return accountSuspended();
   }
 
   // 'restricted' keeps read access; resolveLimits() zeroes their quota instead.
