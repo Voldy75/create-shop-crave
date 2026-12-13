@@ -62,6 +62,14 @@ HISTORICAL — the index directly below is the current picture.
    - Dineout bill payment (`cartType: DINEOUT`) is refused.
    - **Not verified live:** any card after this change. Check one Instamart,
      one Food and one free Dineout card, tapping Change.
+   Sign-out now clears this device (`clearLocalAccountData`), done on
+   `fix/sign-out-local-data` (test: `npx vitest run lib/account-client`):
+   - It uploads meals the account lacks, asks first, then wipes. Leave with a
+     full page load after `signOut()` returns true.
+   - `crave_deviceOwner` ties local data to one account; a different account
+     signing in clears it before any sync.
+   - Signing in on an empty device restores diet, allergies and tastes from Bo's
+     saved profile. Without that consent, the user must set them again.
 4. "Dine out", "Order via agent" and the DineOut button on cards INSIDE web chat
    may do nothing: they navigate to `/chat`, which is already open and reads
    the URL only on mount. Read from code, not tested; older than #62.

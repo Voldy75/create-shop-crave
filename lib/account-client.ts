@@ -7,9 +7,10 @@
  * threads and grocery-send history. The server cannot see or delete any of it,
  * so this file is the only place that can.
  *
- * KEY PREFIXES — there are TWO, and that matters. Most keys are `crave_*`, but
+ * KEY PREFIXES — there are THREE, and that matters. Most keys are `crave_*`, but
  * Bo's conversation threads and grocery history are `meshi_*`
- * (lib/history-store.ts). A wipe that matched only `crave_*` would leave the
+ * (lib/history-store.ts) and the ordering switch is `meshi.*`
+ * (lib/bo/agent-mode.ts). A wipe that matched only `crave_*` would leave the
  * user's own chat history behind after they "deleted their account". Matching
  * by prefix rather than a fixed list also covers keys added later.
  */
@@ -18,7 +19,7 @@ import { getFavorites, getMealLogs, getMealPlan, getNutritionGoals } from "@/lib
 import { getWeightGoal } from "@/lib/preferences";
 import { loggingStreak } from "@/lib/nutrition";
 
-const PREFIXES = ["crave_", "meshi_"];
+const PREFIXES = ["crave_", "meshi_", "meshi."];
 /** A device setting, not personal data — survives so the next screen isn't a flash of the wrong theme. */
 const KEEP = new Set(["crave_theme"]);
 
@@ -146,6 +147,40 @@ export function clearLocalAccountData(): number {
   return removed;
 }
 
+/** Which account this device's local data belongs to. */
+export const DEVICE_OWNER_KEY = "crave_deviceOwner";
+
+/**
+ * Tie this device's data to the signed-in user, before any of it is read or
+ * uploaded. Data made before sign-in has no owner and goes to this user;
+ * another account's data (its session ended without a sign-out) is cleared.
+ * Returns true when it cleared something, so the page must start over.
+ */
+export function claimDevice(userId: string): boolean {
+  try {
+    const owner = localStorage.getItem(DEVICE_OWNER_KEY);
+    if (owner === userId) return false;
+    if (owner) clearLocalAccountData();
+    localStorage.setItem(DEVICE_OWNER_KEY, userId);
+    return owner !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** The question to ask before signing out, or null when nothing would be lost. */
+export function signOutWarning(mealsSaved: boolean): string | null {
+  const { favorites, mealPlan, conversations, groceryRuns, dietaryPreferences, favoriteCuisines } = localPayload();
+  const onlyHere = [favorites, mealPlan, conversations, groceryRuns, dietaryPreferences, favoriteCuisines];
+  if (mealsSaved && onlyHere.every((v) => Object.keys(v as object).length === 0)) return null;
+  return (
+    "Sign out of meshi?\n\nSaved recipes and places, your meal plan, chats, and diet and allergy settings will be removed from this device. " +
+    (mealsSaved
+      ? "Logged meals stay in your account, without their photos."
+      : "Some logged meals couldn’t be saved to your account and will be lost.")
+  );
+}
+
 /** "ends 11 Oct 2026" style. */
 export function formatDate(iso: string | null): string {
   if (!iso) return "";
@@ -218,7 +253,7 @@ export function buildDeletionRows(
  */
 export async function runDeletion(
   acknowledgePass: boolean,
-  signOut: () => Promise<void>,
+  signOut: () => Promise<unknown>,
   onPhase: (done: DeletionPhase[]) => void
 ): Promise<DeleteResult> {
   const result = await deleteAccountRequest(acknowledgePass);
