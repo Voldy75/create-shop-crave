@@ -20,7 +20,6 @@ import { maskEmail } from "@/lib/pii";
  */
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { LogOut, Moon, Settings as SettingsIcon, Sun } from "lucide-react";
 import { useUser } from "@/app/context/UserContext";
@@ -29,7 +28,6 @@ import { useTheme } from "@/app/context/ThemeContext";
 export function SidebarAccount() {
   const { user, userName, hydrated, signOut } = useUser();
   const { theme, toggleTheme } = useTheme();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -66,8 +64,7 @@ export function SidebarAccount() {
 
   const handleSignOut = async () => {
     setOpen(false);
-    await signOut();
-    router.replace("/");
+    if (await signOut()) window.location.replace("/");
   };
 
   return (

@@ -4,13 +4,14 @@ import React, { createContext, useContext, useState, useEffect } from "react";
 import type { User, Session } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { nativePlatform } from "@/lib/native-bridge";
-import { clearBYOK } from "@/lib/byok";
-import { queueBoProfileSync, resetBoConsent } from "@/lib/bo/consent-client";
+import { DEVICE_OWNER_KEY, claimDevice, clearLocalAccountData, signOutWarning } from "@/lib/account-client";
+import { queueBoProfileSync, resetBoConsent, restoreDeviceProfile } from "@/lib/bo/consent-client";
 import {
   mergeLogs,
   pullMealLogs,
   pullNutritionGoals,
   pushLocalState,
+  pushUnsynced,
 } from "@/lib/meal-sync";
 import {
   getMealLogs,
@@ -32,7 +33,9 @@ interface UserContextType {
   session: Session | null;
   userName: string;
   hydrated: boolean;
-  signOut: () => Promise<void>;
+  /** Asks first, then clears this device. False if the user is still signed in;
+   *  otherwise leave with a full page load so no screen keeps their data. */
+  signOut: () => Promise<boolean>;
   // Location
   location: Location | null;
   setLocation: (location: Location | null) => void;
@@ -76,6 +79,11 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [favoriteCuisines, setFavoriteCuisinesState] = useState<string[]>([]);
   const [syncing, setSyncing] = useState(false);
 
+  const loadPreferences = () => {
+    setDietaryPreferencesState(getStoredValue("crave_dietaryPreferences", []));
+    setFavoriteCuisinesState(getStoredValue("crave_favoriteCuisines", []));
+  };
+
   // Hydrate from Supabase session + localStorage
   useEffect(() => {
     let lastSyncedUserId: string | null = null;
@@ -83,12 +91,20 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const syncTracker = async (userId: string) => {
       if (lastSyncedUserId === userId) return; // already synced this session
       lastSyncedUserId = userId;
+      if (claimDevice(userId)) {
+        window.location.reload(); // this page already read the previous account's data
+        return;
+      }
       setSyncing(true);
+      void restoreDeviceProfile().then((restored) => {
+        if (restored) loadPreferences();
+      });
       try {
         const [remoteLogs, remoteGoals] = await Promise.all([
           pullMealLogs(userId),
           pullNutritionGoals(userId),
         ]);
+        if (lastSyncedUserId !== userId) return; // signed out meanwhile
         const localLogs = getMealLogs();
         const localGoals = getNutritionGoals();
         const merged = mergeLogs(localLogs, remoteLogs);
@@ -161,22 +177,42 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     });
 
-    // Migrate dietary prefs from localStorage (preserved from old flow)
-    setDietaryPreferencesState(getStoredValue("crave_dietaryPreferences", []));
-    setFavoriteCuisinesState(getStoredValue("crave_favoriteCuisines", []));
+    // Another tab signed out or switched account: drop what this tab holds.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === DEVICE_OWNER_KEY && e.oldValue) window.location.reload();
+    };
+    window.addEventListener("storage", onStorage);
+
+    loadPreferences();
     // Clean up the old userName key since it's now from OAuth profile
     if (typeof window !== "undefined") {
       localStorage.removeItem("crave_userName");
     }
 
-    return () => subscription.unsubscribe();
+    return () => {
+      subscription.unsubscribe();
+      window.removeEventListener("storage", onStorage);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const signOut = async () => {
-    // Clear BYOK keys on sign out
-    clearBYOK();
-    await supabase.auth.signOut();
+    const saved = user
+      ? await Promise.race([
+          pushUnsynced(user.id).catch(() => false),
+          new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 8000)),
+        ])
+      : true;
+    const warning = signOutWarning(saved);
+    if (warning && !window.confirm(warning)) return false;
+    const { error } = await supabase.auth.signOut().catch((error: unknown) => ({ error }));
+    if (error) {
+      window.alert("Couldn’t sign you out. Check your connection and try again.");
+      return false;
+    }
+    clearLocalAccountData();
+    loadPreferences();
+    return true;
   };
 
   const setDietaryPreferences = (prefs: string[]) => {

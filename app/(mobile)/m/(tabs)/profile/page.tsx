@@ -220,7 +220,7 @@ export default function ProfileTab() {
         )}
 
         {user && (
-          <button onClick={() => signOut()} className="pill-secondary" style={{ width: "100%", marginTop: 4 }}>
+          <button onClick={async () => { if (await signOut()) window.location.replace("/m"); }} className="pill-secondary" style={{ width: "100%", marginTop: 4 }}>
             <LogOut width={16} height={16} /> Sign out
           </button>
         )}

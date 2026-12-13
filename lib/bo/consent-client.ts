@@ -21,7 +21,7 @@
 
 import { useSyncExternalStore } from "react";
 import { nativePlatform } from "@/lib/native-bridge";
-import { getWeightGoal, splitDietary } from "@/lib/preferences";
+import { getWeightGoal, joinDietary, setWeightGoal, splitDietary } from "@/lib/preferences";
 import { BO_NOTICE_VERSION } from "@/lib/bo/notice";
 
 export interface BoConsent {
@@ -114,6 +114,31 @@ export function deviceProfile(): Record<string, unknown> {
   }
   const { diets, allergies } = splitDietary(Array.isArray(strict) ? strict : []);
   return { diets, allergies, tastes: Array.isArray(tastes) ? tastes : [], goal: getWeightGoal() };
+}
+
+/**
+ * Fill an empty device from the user's saved Bo profile. Signing out clears the
+ * device, and without this the next preference change after signing back in
+ * would overwrite the saved allergies with an empty list.
+ */
+export async function restoreDeviceProfile(): Promise<boolean> {
+  const empty = () => {
+    const { diets, allergies, tastes } = deviceProfile();
+    return [diets, allergies, tastes].every((l) => (l as string[]).length === 0);
+  };
+  if (!empty()) return false;
+  try {
+    const res = await fetch("/api/bo/profile", { cache: "no-store" });
+    if (!res.ok) return false;
+    const { profile } = await res.json();
+    if (!profile || !empty()) return false;
+    localStorage.setItem("crave_dietaryPreferences", JSON.stringify(joinDietary(profile.diets, profile.allergies)));
+    localStorage.setItem("crave_favoriteCuisines", JSON.stringify(profile.tastes));
+    if (profile.goal) setWeightGoal(profile.goal);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 type Result = { ok: true } | { ok: false; error: string };

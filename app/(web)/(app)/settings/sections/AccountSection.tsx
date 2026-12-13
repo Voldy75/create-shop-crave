@@ -223,8 +223,7 @@ export function AccountSection() {
         type="button"
         className="dlrow"
         onClick={async () => {
-          await signOut();
-          router.replace("/");
+          if (await signOut()) window.location.replace("/");
         }}
       >
         <LogOut width={19} height={19} style={{ color: "var(--m-ink-soft)", flex: "none" }} aria-hidden />

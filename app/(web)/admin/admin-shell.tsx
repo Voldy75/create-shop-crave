@@ -12,7 +12,7 @@ import { maskEmail } from "@/lib/pii";
 
 import { createContext, useContext } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { ArrowLeft, BarChart3, Coins, Flag, Lock, Plug, Settings, Users } from "lucide-react";
 import { BoBowl } from "@/components/mascots";
 import { useUser } from "@/app/context/UserContext";
@@ -125,7 +125,6 @@ export function AdminError({ children }: { children: React.ReactNode }) {
 
 /** w12i — signed in, but not an admin. */
 export function AdminDenied({ email }: { email: string | null }) {
-  const router = useRouter();
   const { signOut } = useUser();
   return (
     <>
@@ -150,8 +149,7 @@ export function AdminDenied({ email }: { email: string | null }) {
               type="button"
               className="ad-btn"
               onClick={async () => {
-                await signOut();
-                router.replace("/");
+                if (await signOut()) window.location.replace("/");
               }}
             >
               Sign in with another account

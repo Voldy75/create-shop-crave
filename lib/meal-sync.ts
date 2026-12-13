@@ -9,6 +9,7 @@
  */
 
 import { createClient } from "@/lib/supabase/client";
+import { getMealLogs, getNutritionGoals } from "@/lib/storage";
 import type { MealLog, NutritionGoals } from "@/lib/types";
 
 interface MealLogRow {
@@ -104,10 +105,10 @@ export async function deleteMealLogRemote(id: string): Promise<void> {
   if (error) console.error("deleteMealLogRemote:", error.message);
 }
 
-export async function pushNutritionGoals(goals: NutritionGoals): Promise<void> {
+export async function pushNutritionGoals(goals: NutritionGoals): Promise<boolean> {
   const supabase = createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return;
+  if (!user) return false;
   const { error } = await supabase
     .from("nutrition_goals")
     .upsert(
@@ -124,6 +125,7 @@ export async function pushNutritionGoals(goals: NutritionGoals): Promise<void> {
       { onConflict: "user_id" },
     );
   if (error) console.error("pushNutritionGoals:", error.message);
+  return !error;
 }
 
 // ─── Pull (on sign-in) ─────────────────────────────────────────────────────
@@ -172,10 +174,11 @@ export async function pullNutritionGoals(userId: string): Promise<NutritionGoals
 /**
  * Push every local log + the local goal once, after we've pulled and merged.
  * Used the first time a previously-anonymous user signs in: their device data
- * shouldn't disappear.
+ * shouldn't disappear. False when some of it did not reach the server.
  */
-export async function pushLocalState(userId: string, logs: MealLog[], goals: NutritionGoals | null): Promise<void> {
+export async function pushLocalState(userId: string, logs: MealLog[], goals: NutritionGoals | null): Promise<boolean> {
   const supabase = createClient();
+  let saved = true;
   if (logs.length > 0) {
     const rows = logs.map((l) => logToRow(userId, l));
     // upsert in chunks of 50 to avoid request size limits
@@ -186,9 +189,19 @@ export async function pushLocalState(userId: string, logs: MealLog[], goals: Nut
         .upsert(chunk, { onConflict: "user_id,id" });
       if (error) {
         console.error("pushLocalState (logs):", error.message);
+        saved = false;
         break;
       }
     }
   }
-  if (goals) await pushNutritionGoals(goals);
+  if (goals) saved = (await pushNutritionGoals(goals)) && saved;
+  return saved;
+}
+
+/** Upload what only this device has, before sign-out clears it. */
+export async function pushUnsynced(userId: string): Promise<boolean> {
+  const [remoteLogs, remoteGoals] = await Promise.all([pullMealLogs(userId), pullNutritionGoals(userId)]);
+  const remoteIds = new Set(remoteLogs.map((l) => l.id));
+  const missing = getMealLogs().filter((l) => !remoteIds.has(l.id));
+  return pushLocalState(userId, missing, remoteGoals ? null : getNutritionGoals());
 }
