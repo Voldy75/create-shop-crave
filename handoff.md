@@ -46,9 +46,8 @@ HISTORICAL — the index directly below is the current picture.
    82 tests pass on `main`; eslint's 17 errors are old.
 5. **Admin: one account now has the role (2026-12-13).** No admin action is
    recorded yet. **With an ad blocker on, the whole console is blank**: blockers
-   hide the `.ad-*` classes. Another session is renaming them to `.adm-*` in the
-   `admin-classes` worktree (branch `fix/admin-class-names`, not committed when
-   this was written). Until it ships, turn the blocker off for the site.
+   hide the `.ad-*` classes. PR #73 renames them to `.adm-*` (open when this was
+   written). Until it ships, turn the blocker off for the site.
 
 **Next, in order:**
 1. **Live checks nobody has done yet** (owner; everything below is live but was
@@ -66,7 +65,7 @@ HISTORICAL — the index directly below is the current picture.
    - All six admin screens as the real admin, then one harmless change:
      restrict a spare test account, set it back, look for both in "Admin
      actions". Flags, plans and config change the live app.
-2. **Ship the admin class rename** (item 5 above).
+2. **Merge PR #73**, the admin class rename (item 5 above), if still open.
 3. **The rest of the private audit report**: items 7, 8, 15, 18, 19, 20 and its
    hardening list. Do these before A4 (store release). Its payment items are
    done in code (#72), but no real payment has been made.
