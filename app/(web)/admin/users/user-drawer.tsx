@@ -145,37 +145,37 @@ export function UserDrawer({ user, plans, onClose, onUpdated }: UserDrawerProps)
   const planName = current.plan_id ? plans.find((p) => p.id === current.plan_id)?.name ?? current.plan_id : "Free (default)";
 
   return (
-    <aside className="ad-drawer" aria-label="User detail">
+    <aside className="adm-drawer" aria-label="User detail">
       <div className="hstack" style={{ gap: 10, padding: "14px 16px", borderBottom: "1px solid var(--m-ink-faint)" }}>
-        <h2 className="ad-h grow">User detail</h2>
-        <button type="button" className="ad-btn" style={{ width: 30, padding: 0, justifyContent: "center" }} onClick={onClose} aria-label="Close">
+        <h2 className="adm-h grow">User detail</h2>
+        <button type="button" className="adm-btn" style={{ width: 30, padding: 0, justifyContent: "center" }} onClick={onClose} aria-label="Close">
           <X width={15} height={15} aria-hidden />
         </button>
       </div>
 
       <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 16 }}>
         <div className="hstack" style={{ gap: 11 }}>
-          <span className="ad-av-sm" style={{ width: 38, height: 38, fontSize: 13 }} aria-hidden>
+          <span className="adm-av-sm" style={{ width: 38, height: 38, fontSize: 13 }} aria-hidden>
             {userInitials(current)}
           </span>
           <div className="vstack grow" style={{ gap: 1, minWidth: 0 }}>
             <span style={{ font: "800 15px var(--m-font-display)", overflowWrap: "anywhere" }}>
               {maskedPerson(current.display_name, current.email)}
             </span>
-            <span className="ad-cap" style={{ overflowWrap: "anywhere" }}>{current.email ? maskEmail(current.email) : "no email"}</span>
+            <span className="adm-cap" style={{ overflowWrap: "anywhere" }}>{current.email ? maskEmail(current.email) : "no email"}</span>
           </div>
-          <span className={`ad-pill ${pill.cls}`}>{pill.label}</span>
+          <span className={`adm-pill ${pill.cls}`}>{pill.label}</span>
         </div>
 
         {error && (
-          <div className="ad-notice is-bad" role="alert">
+          <div className="adm-notice is-bad" role="alert">
             {error}
           </div>
         )}
 
-        <dl className="ad-kv" style={{ margin: 0 }}>
+        <dl className="adm-kv" style={{ margin: 0 }}>
           <dt>User ID</dt>
-          <dd><span className="ad-mono">{current.user_id}</span></dd>
+          <dd><span className="adm-mono">{current.user_id}</span></dd>
           <dt>Platform</dt>
           <dd>
             {current.last_seen_platform ? PLATFORM_LABEL[current.last_seen_platform] : "—"}
@@ -202,12 +202,12 @@ export function UserDrawer({ user, plans, onClose, onUpdated }: UserDrawerProps)
         </dl>
 
         {/* Access */}
-        <div className="ad-inset">
-          <h3 className="ad-h" style={{ fontSize: 12.5 }}>Access</h3>
+        <div className="adm-inset">
+          <h3 className="adm-h" style={{ fontSize: 12.5 }}>Access</h3>
           {current.status === "active" ? (
-            <span className="ad-cap" style={{ fontSize: 12 }}>Restricting stops Bo and photo scans; they can still read their data. Banning blocks the whole app. Data is kept either way.</span>
+            <span className="adm-cap" style={{ fontSize: 12 }}>Restricting stops Bo and photo scans; they can still read their data. Banning blocks the whole app. Data is kept either way.</span>
           ) : (
-            <span className="ad-cap" style={{ fontSize: 12, color: "var(--text-red)" }}>
+            <span className="adm-cap" style={{ fontSize: 12, color: "var(--text-red)" }}>
               {pill.label}
               {current.status_changed_at ? ` ${relDay(current.status_changed_at).toLowerCase()}` : ""}
               {current.status_reason ? ` · “${current.status_reason}”` : ""}
@@ -218,24 +218,24 @@ export function UserDrawer({ user, plans, onClose, onUpdated }: UserDrawerProps)
             <div className="vstack" style={{ gap: 8 }}>
               {reasonRequired ? (
                 <label className="vstack" style={{ gap: 5 }}>
-                  <span className="ad-cap" style={{ fontSize: 12 }}>
+                  <span className="adm-cap" style={{ fontSize: 12 }}>
                     Reason for {pendingStatus === "banned" ? "banning" : "restricting"} (required, kept in the audit log)
                   </span>
-                  <textarea className="ad-in" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
+                  <textarea className="adm-in" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
                 </label>
               ) : (
-                <span className="ad-cap" style={{ fontSize: 12 }}>Restore full access for this account?</span>
+                <span className="adm-cap" style={{ fontSize: 12 }}>Restore full access for this account?</span>
               )}
               <div className="hstack" style={{ gap: 8 }}>
                 <button
                   type="button"
-                  className={`ad-btn ${pendingStatus === "active" ? "ad-btn-p" : "ad-btn-d"}`}
+                  className={`adm-btn ${pendingStatus === "active" ? "adm-btn-p" : "adm-btn-d"}`}
                   onClick={() => void confirmStatus()}
                   disabled={saving === "status" || (reasonRequired && !reason.trim())}
                 >
                   {saving === "status" ? "Saving…" : pendingStatus === "active" ? "Unrestrict" : pendingStatus === "banned" ? "Ban user" : "Restrict user"}
                 </button>
-                <button type="button" className="ad-btn" onClick={() => setPendingStatus(null)}>
+                <button type="button" className="adm-btn" onClick={() => setPendingStatus(null)}>
                   Cancel
                 </button>
               </div>
@@ -244,21 +244,21 @@ export function UserDrawer({ user, plans, onClose, onUpdated }: UserDrawerProps)
             <div className="hstack" style={{ gap: 8, flexWrap: "wrap" }}>
               {current.status === "active" ? (
                 <>
-                  <button type="button" className="ad-btn ad-btn-d" onClick={() => { setReason(""); setPendingStatus("restricted"); }}>
+                  <button type="button" className="adm-btn adm-btn-d" onClick={() => { setReason(""); setPendingStatus("restricted"); }}>
                     <Ban width={14} height={14} aria-hidden />
                     Restrict user
                   </button>
-                  <button type="button" className="ad-btn ad-btn-d" onClick={() => { setReason(""); setPendingStatus("banned"); }}>
+                  <button type="button" className="adm-btn adm-btn-d" onClick={() => { setReason(""); setPendingStatus("banned"); }}>
                     Ban
                   </button>
                 </>
               ) : (
                 <>
-                  <button type="button" className="ad-btn" onClick={() => setPendingStatus("active")}>
+                  <button type="button" className="adm-btn" onClick={() => setPendingStatus("active")}>
                     Unrestrict
                   </button>
                   {current.status === "restricted" && (
-                    <button type="button" className="ad-btn ad-btn-d" onClick={() => { setReason(""); setPendingStatus("banned"); }}>
+                    <button type="button" className="adm-btn adm-btn-d" onClick={() => { setReason(""); setPendingStatus("banned"); }}>
                       Ban
                     </button>
                   )}
@@ -271,9 +271,9 @@ export function UserDrawer({ user, plans, onClose, onUpdated }: UserDrawerProps)
         {/* Plan + role — not on the board; the only place to change them. */}
         <div className="vstack" style={{ gap: 10 }}>
           <label className="vstack" style={{ gap: 5 }}>
-            <span className="ad-h" style={{ fontSize: 12.5 }}>Plan</span>
+            <span className="adm-h" style={{ fontSize: 12.5 }}>Plan</span>
             <div className="hstack" style={{ gap: 8 }}>
-              <select className="ad-in grow" value={planId ?? ""} onChange={(e) => setPlanId(e.target.value || null)}>
+              <select className="adm-in grow" value={planId ?? ""} onChange={(e) => setPlanId(e.target.value || null)}>
                 <option value="">Default (free)</option>
                 {plans.map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
@@ -281,7 +281,7 @@ export function UserDrawer({ user, plans, onClose, onUpdated }: UserDrawerProps)
               </select>
               <button
                 type="button"
-                className="ad-btn"
+                className="adm-btn"
                 onClick={() => void save("plan", { plan_id: planId })}
                 disabled={saving === "plan" || planId === current.plan_id}
               >
@@ -290,16 +290,16 @@ export function UserDrawer({ user, plans, onClose, onUpdated }: UserDrawerProps)
             </div>
           </label>
           <label className="vstack" style={{ gap: 5 }}>
-            <span className="ad-h" style={{ fontSize: 12.5 }}>Role</span>
+            <span className="adm-h" style={{ fontSize: 12.5 }}>Role</span>
             <div className="hstack" style={{ gap: 8 }}>
-              <select className="ad-in grow" value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
+              <select className="adm-in grow" value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
                 <option value="user">User</option>
                 <option value="support">Support</option>
                 <option value="admin">Admin</option>
               </select>
               <button
                 type="button"
-                className="ad-btn"
+                className="adm-btn"
                 onClick={() => void save("role", { role })}
                 disabled={saving === "role" || role === current.role}
               >
@@ -310,15 +310,15 @@ export function UserDrawer({ user, plans, onClose, onUpdated }: UserDrawerProps)
         </div>
 
         <div className="vstack" style={{ gap: 6 }}>
-          <h3 className="ad-h" style={{ fontSize: 12.5 }}>Admin actions</h3>
+          <h3 className="adm-h" style={{ fontSize: 12.5 }}>Admin actions</h3>
           {actions === null ? (
-            <span className="ad-sk" style={{ width: "80%", height: 10 }} />
+            <span className="adm-sk" style={{ width: "80%", height: 10 }} />
           ) : actions.length === 0 ? (
-            <span className="ad-cap">None yet.</span>
+            <span className="adm-cap">None yet.</span>
           ) : (
             <ul className="vstack" style={{ gap: 4, listStyle: "none", margin: 0, padding: 0 }}>
               {actions.map((a) => (
-                <li key={a.id} className="ad-cap" style={{ overflowWrap: "anywhere" }}>
+                <li key={a.id} className="adm-cap" style={{ overflowWrap: "anywhere" }}>
                   {new Date(a.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" })} · {describe(a)}
                   {a.actor ? ` · ${maskEmail(a.actor)}` : ""}
                 </li>

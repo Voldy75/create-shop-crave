@@ -1543,7 +1543,7 @@ untouched), export states, contrast both themes. The mobile avatar was 18px
 
 All six screens (w12a–f) plus loading (w12g), empty (w12h) and permission
 denied (w12i) are restyled to the board. Each screen keeps its existing
-fetch/mutation logic. The `ad-*` CSS is vendored into `design/meshi-app.css`
+fetch/mutation logic. The `adm-*` CSS (was `ad-*`, which ad blockers hide) is vendored into `design/meshi-app.css`
 with tokens instead of the board's light-only literals, and `@keyframes ad-sh`
 came with it. Shell: `app/(web)/admin/admin-shell.tsx` (side nav, top bar,
 loading/error/denied helpers); `admin-nav.tsx` and `plans/price-editor.tsx` are

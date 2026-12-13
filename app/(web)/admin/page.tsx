@@ -98,10 +98,10 @@ function Sparkline({ data }: { data: DayData[] }) {
 
 function Tile({ label, value, sub }: { label: string; value: React.ReactNode; sub: string }) {
   return (
-    <div className="ad-card" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 4 }}>
-      <span className="ad-lbl">{label}</span>
-      <span className="ad-num">{value}</span>
-      <span className="ad-cap">{sub}</span>
+    <div className="adm-card" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 4 }}>
+      <span className="adm-lbl">{label}</span>
+      <span className="adm-num">{value}</span>
+      <span className="adm-cap">{sub}</span>
     </div>
   );
 }
@@ -109,27 +109,27 @@ function Tile({ label, value, sub }: { label: string; value: React.ReactNode; su
 function Skeleton() {
   return (
     <>
-      <div className="ad-grid4">
+      <div className="adm-grid4">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="ad-card" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 9 }}>
-            <span className="ad-sk" style={{ width: 60, height: 10 }} />
-            <span className="ad-sk" style={{ width: 70, height: 24 }} />
-            <span className="ad-sk" style={{ width: "85%", height: 10 }} />
+          <div key={i} className="adm-card" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 9 }}>
+            <span className="adm-sk" style={{ width: 60, height: 10 }} />
+            <span className="adm-sk" style={{ width: 70, height: 24 }} />
+            <span className="adm-sk" style={{ width: "85%", height: 10 }} />
           </div>
         ))}
       </div>
-      <div className="ad-card" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 12 }}>
-        <span className="ad-sk" style={{ width: 140, height: 12 }} />
-        <span className="ad-sk" style={{ width: "100%", height: 110 }} />
+      <div className="adm-card" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 12 }}>
+        <span className="adm-sk" style={{ width: 140, height: 12 }} />
+        <span className="adm-sk" style={{ width: "100%", height: 110 }} />
       </div>
-      <div className="ad-card" style={{ padding: "4px 0" }}>
+      <div className="adm-card" style={{ padding: "4px 0" }}>
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="hstack" style={{ gap: 14, padding: "11px 14px" }}>
-            <span className="ad-sk" style={{ width: 26, height: 26 }} />
-            <span className="ad-sk" style={{ width: "28%", height: 11 }} />
-            <span className="ad-sk" style={{ width: "12%", height: 11 }} />
+            <span className="adm-sk" style={{ width: 26, height: 26 }} />
+            <span className="adm-sk" style={{ width: "28%", height: 11 }} />
+            <span className="adm-sk" style={{ width: "12%", height: 11 }} />
             <div className="grow" />
-            <span className="ad-sk" style={{ width: "12%", height: 11 }} />
+            <span className="adm-sk" style={{ width: "12%", height: 11 }} />
           </div>
         ))}
       </div>
@@ -174,22 +174,22 @@ export default function AdminDashboard() {
           <AdminLoading />
         ) : (
           stats && (
-            <span className="ad-cap">
+            <span className="adm-cap">
               Updated {new Date(stats.generatedAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
             </span>
           )
         )}
-        <button type="button" className="ad-btn" onClick={() => void fetchStats()} disabled={loading}>
+        <button type="button" className="adm-btn" onClick={() => void fetchStats()} disabled={loading}>
           Refresh
         </button>
       </AdminTop>
-      <div className="ad-body">
+      <div className="adm-body">
         {error && <AdminError>{error}</AdminError>}
         {!stats ? (
           loading && <Skeleton />
         ) : (
           <>
-            <div className="ad-grid4">
+            <div className="adm-grid4">
               <Tile
                 label="Users"
                 value={stats.totalUsers}
@@ -200,33 +200,33 @@ export default function AdminDashboard() {
               <Tile label="AI requests" value={stats.requestsToday} sub={`Today · ${stats.requestsWeek} this week`} />
             </div>
 
-            <div className="ad-card" style={{ padding: "14px 16px 12px", display: "flex", flexDirection: "column", gap: 10 }}>
+            <div className="adm-card" style={{ padding: "14px 16px 12px", display: "flex", flexDirection: "column", gap: 10 }}>
               <div className="hstack" style={{ gap: 10, flexWrap: "wrap" }}>
-                <h2 className="ad-h">AI requests</h2>
-                <span className="ad-cap">Last {days.length} days · daily count</span>
+                <h2 className="adm-h">AI requests</h2>
+                <span className="adm-cap">Last {days.length} days · daily count</span>
                 <div className="grow" />
-                <span className="ad-cap">
+                <span className="adm-cap">
                   Peak {peak} · total {total}
                 </span>
               </div>
               <Sparkline data={days} />
               <div className="hstack" style={{ justifyContent: "space-between" }}>
-                <span className="ad-cap" style={{ fontSize: 10.5 }}>{days[0] ? shortDate(days[0].usage_date) : ""}</span>
-                <span className="ad-cap" style={{ fontSize: 10.5 }}>{days[7] ? shortDate(days[7].usage_date) : ""}</span>
-                <span className="ad-cap" style={{ fontSize: 10.5 }}>Today</span>
+                <span className="adm-cap" style={{ fontSize: 10.5 }}>{days[0] ? shortDate(days[0].usage_date) : ""}</span>
+                <span className="adm-cap" style={{ fontSize: 10.5 }}>{days[7] ? shortDate(days[7].usage_date) : ""}</span>
+                <span className="adm-cap" style={{ fontSize: 10.5 }}>Today</span>
               </div>
             </div>
 
-            <div className="ad-card" style={{ overflow: "hidden" }}>
+            <div className="adm-card" style={{ overflow: "hidden" }}>
               <div className="hstack" style={{ gap: 10, padding: "12px 14px", borderBottom: "1px solid var(--m-ink-faint)" }}>
-                <h2 className="ad-h grow">Most active this week</h2>
-                <span className="ad-cap">By AI requests</span>
+                <h2 className="adm-h grow">Most active this week</h2>
+                <span className="adm-cap">By AI requests</span>
               </div>
               {stats.topUsers.length === 0 ? (
-                <p className="ad-cap" style={{ padding: "18px 14px", margin: 0 }}>No requests yet this week.</p>
+                <p className="adm-cap" style={{ padding: "18px 14px", margin: 0 }}>No requests yet this week.</p>
               ) : (
-                <div className="ad-scroll">
-                  <table className="ad-tbl">
+                <div className="adm-scroll">
+                  <table className="adm-tbl">
                     <thead>
                       <tr>
                         <th>User</th>
@@ -239,12 +239,12 @@ export default function AdminDashboard() {
                         <tr key={u.user_id}>
                           <td>
                             <div className="hstack" style={{ gap: 9 }}>
-                              <span className="ad-av-sm" aria-hidden>{(u.email?.[0] ?? "?").toUpperCase()}</span>
+                              <span className="adm-av-sm" aria-hidden>{(u.email?.[0] ?? "?").toUpperCase()}</span>
                               <span style={{ overflowWrap: "anywhere" }}>{maskEmail(u.email)}</span>
                             </div>
                           </td>
                           <td>
-                            <span className={`ad-pill ${u.is_pro ? "ad-plus" : "ad-mute"}`}>{u.is_pro ? "meshi+" : "Free"}</span>
+                            <span className={`adm-pill ${u.is_pro ? "adm-plus" : "adm-mute"}`}>{u.is_pro ? "meshi+" : "Free"}</span>
                           </td>
                           <td style={{ textAlign: "right", fontWeight: 700 }}>{u.total_requests}</td>
                         </tr>

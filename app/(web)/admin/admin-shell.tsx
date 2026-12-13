@@ -51,53 +51,53 @@ export function AdminShell({
   return (
     <EnvContext.Provider value={env}>
       <div className="adm">
-        <nav className="ad-side" aria-label="Admin">
-          <div className="ad-brand">
+        <nav className="adm-side" aria-label="Admin">
+          <div className="adm-brand">
             <BoBowl width={26} height={26} aria-hidden />
             <span>meshi</span>
-            <span className="ad-pill">ADMIN</span>
+            <span className="adm-pill">ADMIN</span>
           </div>
           {!denied &&
             NAV.map(({ href, label, icon: Icon }) => {
               const on = href === "/admin" ? pathname === "/admin" : pathname?.startsWith(href);
               return (
-                <Link key={href} href={href} className={`ad-nav${on ? " is-on" : ""}`} aria-current={on ? "page" : undefined}>
+                <Link key={href} href={href} className={`adm-nav${on ? " is-on" : ""}`} aria-current={on ? "page" : undefined}>
                   <Icon width={16} height={16} aria-hidden />
                   {label}
                 </Link>
               );
             })}
           <div className="grow" />
-          <Link href="/chat" className="ad-nav">
+          <Link href="/chat" className="adm-nav">
             <ArrowLeft width={15} height={15} aria-hidden />
             Back to app
           </Link>
           {email && (
-            <div className="ad-acct">
-              <span className="ad-av" aria-hidden>{initials(email)}</span>
-              <span className="ad-em">{maskEmail(email)}</span>
+            <div className="adm-acct">
+              <span className="adm-av" aria-hidden>{initials(email)}</span>
+              <span className="adm-em">{maskEmail(email)}</span>
             </div>
           )}
         </nav>
-        <div className="ad-main">{children}</div>
+        <div className="adm-main">{children}</div>
       </div>
     </EnvContext.Provider>
   );
 }
 
 const ENV_PILL: Record<AdminEnv, { label: string; cls: string }> = {
-  production: { label: "PRODUCTION", cls: "ad-warn" },
-  preview: { label: "PREVIEW", cls: "ad-mute" },
-  development: { label: "LOCAL", cls: "ad-mute" },
+  production: { label: "PRODUCTION", cls: "adm-warn" },
+  preview: { label: "PREVIEW", cls: "adm-mute" },
+  development: { label: "LOCAL", cls: "adm-mute" },
 };
 
 /** The top bar every admin screen starts with: title, env pill, actions. */
 export function AdminTop({ title, children }: { title: string; children?: React.ReactNode }) {
   const env = ENV_PILL[useContext(EnvContext)];
   return (
-    <header className="ad-top">
-      <h1 className="ad-title">{title}</h1>
-      <span className={`ad-pill ad-env ${env.cls}`}>{env.label}</span>
+    <header className="adm-top">
+      <h1 className="adm-title">{title}</h1>
+      <span className={`adm-pill adm-env ${env.cls}`}>{env.label}</span>
       <div className="grow" />
       {children}
     </header>
@@ -109,7 +109,7 @@ export function AdminLoading() {
   return (
     <span className="hstack" style={{ gap: 7 }} role="status">
       <span className="dlsp" style={{ width: 13, height: 13, borderWidth: 2 }} aria-hidden />
-      <span className="ad-cap">Loading…</span>
+      <span className="adm-cap">Loading…</span>
     </span>
   );
 }
@@ -117,7 +117,7 @@ export function AdminLoading() {
 /** Error banner shared by every admin screen. */
 export function AdminError({ children }: { children: React.ReactNode }) {
   return (
-    <div className="ad-notice is-bad" role="alert">
+    <div className="adm-notice is-bad" role="alert">
       {children}
     </div>
   );
@@ -129,10 +129,10 @@ export function AdminDenied({ email }: { email: string | null }) {
   return (
     <>
       <AdminTop title="Admin" />
-      <div className="ad-body" style={{ alignItems: "center", justifyContent: "center" }}>
-        <div className="ad-card" style={{ width: 440, maxWidth: "100%", padding: "22px 24px", display: "flex", flexDirection: "column", gap: 12, boxSizing: "border-box" }}>
+      <div className="adm-body" style={{ alignItems: "center", justifyContent: "center" }}>
+        <div className="adm-card" style={{ width: 440, maxWidth: "100%", padding: "22px 24px", display: "flex", flexDirection: "column", gap: 12, boxSizing: "border-box" }}>
           <div className="hstack" style={{ gap: 11 }}>
-            <span className="ad-bad" style={{ width: 36, height: 36, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }} aria-hidden>
+            <span className="adm-bad" style={{ width: 36, height: 36, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }} aria-hidden>
               <Lock width={17} height={17} />
             </span>
             <span style={{ font: "800 17px var(--m-font-display)", color: "var(--m-ink)" }}>This account isn’t an admin</span>
@@ -142,12 +142,12 @@ export function AdminDenied({ email }: { email: string | null }) {
             available to accounts an existing admin has made an admin.
           </span>
           <div className="hstack" style={{ gap: 8, paddingTop: 4, flexWrap: "wrap" }}>
-            <Link href="/chat" className="ad-btn ad-btn-p">
+            <Link href="/chat" className="adm-btn adm-btn-p">
               Back to meshi
             </Link>
             <button
               type="button"
-              className="ad-btn"
+              className="adm-btn"
               onClick={async () => {
                 if (await signOut()) window.location.replace("/");
               }}
@@ -155,7 +155,7 @@ export function AdminDenied({ email }: { email: string | null }) {
               Sign in with another account
             </button>
           </div>
-          <span className="ad-mono" style={{ fontSize: 11, color: "var(--m-ink-soft)" }}>403 · admin role required</span>
+          <span className="adm-mono" style={{ fontSize: 11, color: "var(--m-ink-soft)" }}>403 · admin role required</span>
         </div>
       </div>
     </>

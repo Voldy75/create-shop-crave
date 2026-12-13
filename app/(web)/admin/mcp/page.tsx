@@ -55,11 +55,11 @@ interface McpProviderRow {
 type ClientState = { cls: string; label: string; usable: boolean };
 
 function clientState(p: McpProviderRow): ClientState {
-  if (p.authType === "none") return { cls: "ad-mute", label: "Not needed", usable: true };
-  if (p.clientIdEnv && p.clientIdPresent) return { cls: "ad-ok", label: "Set", usable: true };
-  if (p.clientId) return { cls: "ad-ok", label: "Registered (DCR)", usable: true };
-  if (p.registrationPath) return { cls: "ad-mute", label: "Registers on first connect", usable: true };
-  return { cls: "ad-bad", label: "Missing", usable: false };
+  if (p.authType === "none") return { cls: "adm-mute", label: "Not needed", usable: true };
+  if (p.clientIdEnv && p.clientIdPresent) return { cls: "adm-ok", label: "Set", usable: true };
+  if (p.clientId) return { cls: "adm-ok", label: "Registered (DCR)", usable: true };
+  if (p.registrationPath) return { cls: "adm-mute", label: "Registers on first connect", usable: true };
+  return { cls: "adm-bad", label: "Missing", usable: false };
 }
 
 export default function McpAdminPage() {
@@ -118,13 +118,13 @@ export default function McpAdminPage() {
 
   return (
     <>
-      <AdminTop title="MCP providers">{loading ? <AdminLoading /> : <span className="ad-cap">{providers.length} providers</span>}</AdminTop>
-      <div className="ad-body">
+      <AdminTop title="MCP providers">{loading ? <AdminLoading /> : <span className="adm-cap">{providers.length} providers</span>}</AdminTop>
+      <div className="adm-body">
         {error && <AdminError>{error}</AdminError>}
 
-        <div className="ad-card" style={{ overflow: "hidden" }}>
-          <div className="ad-scroll">
-            <table className="ad-tbl">
+        <div className="adm-card" style={{ overflow: "hidden" }}>
+          <div className="adm-scroll">
+            <table className="adm-tbl">
               <thead>
                 <tr>
                   <th style={{ width: 170 }}>Provider</th>
@@ -138,16 +138,16 @@ export default function McpAdminPage() {
                 {loading ? (
                   [0, 1, 2].map((i) => (
                     <tr key={i}>
-                      <td><span className="ad-sk" style={{ width: 100, height: 11 }} /></td>
-                      <td><span className="ad-sk" style={{ width: "70%", height: 11 }} /></td>
-                      <td><span className="ad-sk" style={{ width: 120, height: 11 }} /></td>
-                      <td><span className="ad-sk" style={{ width: 50, height: 19, borderRadius: 99 }} /></td>
+                      <td><span className="adm-sk" style={{ width: 100, height: 11 }} /></td>
+                      <td><span className="adm-sk" style={{ width: "70%", height: 11 }} /></td>
+                      <td><span className="adm-sk" style={{ width: 120, height: 11 }} /></td>
+                      <td><span className="adm-sk" style={{ width: 50, height: 19, borderRadius: 99 }} /></td>
                       <td />
                     </tr>
                   ))
                 ) : providers.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="ad-cap" style={{ padding: "22px 12px" }}>
+                    <td colSpan={5} className="adm-cap" style={{ padding: "22px 12px" }}>
                       No providers. Run scripts/sql/mcp-registry.sql.
                     </td>
                   </tr>
@@ -160,18 +160,18 @@ export default function McpAdminPage() {
                         <td>
                           <div className="vstack" style={{ gap: 1 }}>
                             <span style={{ fontWeight: 700 }}>{p.name}</span>
-                            <span className="ad-cap">
+                            <span className="adm-cap">
                               {p.connectionCount} connection{p.connectionCount === 1 ? "" : "s"}
                             </span>
                           </div>
                         </td>
                         <td>
                           {p.servers.length === 0 ? (
-                            <span className="ad-cap">No servers</span>
+                            <span className="adm-cap">No servers</span>
                           ) : (
                             <div className="vstack" style={{ gap: 2 }}>
                               {p.servers.map((s) => (
-                                <span key={s.serviceKey} className="ad-mono" style={{ opacity: s.enabled ? 1 : 0.6 }}>
+                                <span key={s.serviceKey} className="adm-mono" style={{ opacity: s.enabled ? 1 : 0.6 }}>
                                   {s.url}
                                   {!s.enabled && " (off)"}
                                 </span>
@@ -181,8 +181,8 @@ export default function McpAdminPage() {
                         </td>
                         <td>
                           <div className="hstack" style={{ gap: 8, flexWrap: "wrap" }}>
-                            {p.clientIdEnv && <span className="ad-mono">{p.clientIdEnv}</span>}
-                            <span className={`ad-pill ${c.cls}`}>{c.label}</span>
+                            {p.clientIdEnv && <span className="adm-mono">{p.clientIdEnv}</span>}
+                            <span className={`adm-pill ${c.cls}`}>{c.label}</span>
                           </div>
                         </td>
                         <td>
@@ -191,16 +191,16 @@ export default function McpAdminPage() {
                             role="switch"
                             aria-checked={p.enabled}
                             aria-label={`${p.name} enabled`}
-                            className={`ad-fl${p.enabled ? " is-on" : ""}${toggling === p.id ? " is-busy" : ""}`}
+                            className={`adm-fl${p.enabled ? " is-on" : ""}${toggling === p.id ? " is-busy" : ""}`}
                             disabled={toggling === p.id || (!p.enabled && !c.usable)}
                             onClick={() => void toggle(p)}
                           >
-                            <span className="ad-sw" aria-hidden><i /></span>
+                            <span className="adm-sw" aria-hidden><i /></span>
                             {p.enabled ? "On" : "Off"}
                           </button>
                         </td>
                         <td>
-                          <button type="button" className="ad-btn" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : p.id)}>
+                          <button type="button" className="adm-btn" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : p.id)}>
                             Edit
                             {isOpen ? <ChevronUp width={14} height={14} aria-hidden /> : <ChevronDown width={14} height={14} aria-hidden />}
                           </button>
@@ -229,13 +229,13 @@ export default function McpAdminPage() {
         </div>
 
         {blocked.map((p) => (
-          <div key={p.id} className="ad-notice is-warn">
+          <div key={p.id} className="adm-notice is-warn">
             <Plug width={16} height={16} aria-hidden style={{ flex: "none", marginTop: 1 }} />
             <span>
               {p.name} can’t be enabled until{" "}
               {p.clientIdEnv ? (
                 <>
-                  <span className="ad-mono">{p.clientIdEnv}</span> is set in the server environment
+                  <span className="adm-mono">{p.clientIdEnv}</span> is set in the server environment
                 </>
               ) : (
                 "it has a client id env var or a registration path"
@@ -245,7 +245,7 @@ export default function McpAdminPage() {
           </div>
         ))}
 
-        <span className="ad-cap">
+        <span className="adm-cap">
           Enabling a provider makes the app offer it. It can’t make the provider accept us — that depends on the provider granting access.
         </span>
       </div>
@@ -256,8 +256,8 @@ export default function McpAdminPage() {
 function Field({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
   return (
     <label className="vstack" style={{ gap: 5 }}>
-      <span className="ad-lbl">{label}</span>
-      <input className="ad-in" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+      <span className="adm-lbl">{label}</span>
+      <input className="adm-in" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
     </label>
   );
 }
@@ -305,10 +305,10 @@ function ProviderEditor({
   return (
     <div className="vstack" style={{ gap: 12, padding: "6px 2px" }}>
       <div className="hstack" style={{ gap: 8, flexWrap: "wrap" }}>
-        <span className="ad-mono" style={{ color: "var(--m-ink-soft)" }}>{provider.id}</span>
-        <span className="ad-pill ad-mute">{provider.authType}</span>
+        <span className="adm-mono" style={{ color: "var(--m-ink-soft)" }}>{provider.id}</span>
+        <span className="adm-pill adm-mute">{provider.authType}</span>
         {provider.clientIdIssuedAt && (
-          <span className="ad-cap">Client registered {new Date(provider.clientIdIssuedAt).toLocaleDateString()}</span>
+          <span className="adm-cap">Client registered {new Date(provider.clientIdIssuedAt).toLocaleDateString()}</span>
         )}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
@@ -320,17 +320,17 @@ function ProviderEditor({
         <Field label="Client ID env var" value={draft.clientIdEnv} onChange={set("clientIdEnv")} placeholder="Empty when the provider uses DCR" />
       </div>
       <label className="vstack" style={{ gap: 5 }}>
-        <span className="ad-lbl">Notes</span>
-        <textarea className="ad-in" rows={2} value={draft.notes} onChange={(e) => set("notes")(e.target.value)} />
+        <span className="adm-lbl">Notes</span>
+        <textarea className="adm-in" rows={2} value={draft.notes} onChange={(e) => set("notes")(e.target.value)} />
       </label>
       <div className="hstack" style={{ gap: 8 }}>
-        <button type="button" className="ad-btn ad-btn-p" onClick={() => void save()} disabled={saving}>
+        <button type="button" className="adm-btn adm-btn-p" onClick={() => void save()} disabled={saving}>
           {saving ? "Saving…" : "Save provider"}
         </button>
       </div>
 
       <div className="vstack" style={{ gap: 8, paddingTop: 10, borderTop: "1px solid var(--m-ink-faint)" }}>
-        <h3 className="ad-h" style={{ fontSize: 12.5 }}>Servers</h3>
+        <h3 className="adm-h" style={{ fontSize: 12.5 }}>Servers</h3>
         <ServerList providerId={provider.id} servers={provider.servers} onChanged={onChanged} setError={setError} />
       </div>
     </div>
@@ -436,23 +436,23 @@ function ServerList({
       {servers.map((s) => {
         const d = drafts[s.serviceKey] ?? toDraft(s);
         return (
-          <div key={s.serviceKey} className="ad-inset">
+          <div key={s.serviceKey} className="adm-inset">
             <div className="hstack" style={{ gap: 8 }}>
-              <span className="ad-mono grow" style={{ fontWeight: 700 }}>{s.serviceKey}</span>
+              <span className="adm-mono grow" style={{ fontWeight: 700 }}>{s.serviceKey}</span>
               <button
                 type="button"
                 role="switch"
                 aria-checked={d.enabled}
                 aria-label={`${s.serviceKey} enabled`}
-                className={`ad-fl${d.enabled ? " is-on" : ""}`}
+                className={`adm-fl${d.enabled ? " is-on" : ""}`}
                 onClick={() => edit(s.serviceKey, { enabled: !d.enabled })}
               >
-                <span className="ad-sw" aria-hidden><i /></span>
+                <span className="adm-sw" aria-hidden><i /></span>
                 {d.enabled ? "On" : "Off"}
               </button>
               <button
                 type="button"
-                className="ad-btn ad-btn-d"
+                className="adm-btn adm-btn-d"
                 style={{ width: 30, padding: 0, justifyContent: "center" }}
                 onClick={() => void remove(s.serviceKey)}
                 disabled={busyKey === s.serviceKey}
@@ -467,7 +467,7 @@ function ServerList({
             </div>
             <Field label="Tool allowlist (comma-separated, empty = all)" value={d.toolAllowlist} onChange={(v) => edit(s.serviceKey, { toolAllowlist: v })} />
             <div>
-              <button type="button" className="ad-btn" onClick={() => void save(d, false)} disabled={busyKey === s.serviceKey}>
+              <button type="button" className="adm-btn" onClick={() => void save(d, false)} disabled={busyKey === s.serviceKey}>
                 {busyKey === s.serviceKey ? "Saving…" : "Save server"}
               </button>
             </div>
@@ -475,7 +475,7 @@ function ServerList({
         );
       })}
 
-      <div className="ad-inset" style={{ boxShadow: "inset 0 0 0 1px var(--m-ink-faint)", background: "var(--m-card)" }}>
+      <div className="adm-inset" style={{ boxShadow: "inset 0 0 0 1px var(--m-ink-faint)", background: "var(--m-card)" }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
           <Field label="Service key" value={newDraft.serviceKey} onChange={(v) => setNewDraft({ ...newDraft, serviceKey: v })} placeholder="food" />
           <Field label="Label" value={newDraft.label} onChange={(v) => setNewDraft({ ...newDraft, label: v })} placeholder="Optional" />
@@ -485,7 +485,7 @@ function ServerList({
         <div>
           <button
             type="button"
-            className="ad-btn"
+            className="adm-btn"
             onClick={() => void save(newDraft, true)}
             disabled={busyKey === "__new__" || !newDraft.serviceKey.trim() || !newDraft.url.trim()}
           >

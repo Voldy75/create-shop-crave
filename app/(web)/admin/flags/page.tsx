@@ -99,44 +99,44 @@ export default function FlagsPage() {
   return (
     <>
       <AdminTop title="Flags">
-        {loading ? <AdminLoading /> : <span className="ad-cap">{flags.length} flags</span>}
-        <button type="button" className="ad-btn" onClick={() => setShowNew((v) => !v)} aria-expanded={showNew}>
+        {loading ? <AdminLoading /> : <span className="adm-cap">{flags.length} flags</span>}
+        <button type="button" className="adm-btn" onClick={() => setShowNew((v) => !v)} aria-expanded={showNew}>
           <Plus width={14} height={14} aria-hidden />
           New flag
         </button>
       </AdminTop>
-      <div className="ad-body">
+      <div className="adm-body">
         {loadError && <AdminError>{loadError}</AdminError>}
 
         {showNew && (
-          <div className="ad-inset">
-            <h2 className="ad-h" style={{ fontSize: 12.5 }}>New flag</h2>
+          <div className="adm-inset">
+            <h2 className="adm-h" style={{ fontSize: 12.5 }}>New flag</h2>
             <div style={{ display: "grid", gridTemplateColumns: "minmax(0,220px) minmax(0,1fr)", gap: 10 }}>
               <label className="vstack" style={{ gap: 5 }}>
-                <span className="ad-lbl">Key</span>
-                <input className="ad-in" value={newId} onChange={(e) => setNewId(e.target.value)} placeholder="snake_case_key" autoFocus />
+                <span className="adm-lbl">Key</span>
+                <input className="adm-in" value={newId} onChange={(e) => setNewId(e.target.value)} placeholder="snake_case_key" autoFocus />
               </label>
               <label className="vstack" style={{ gap: 5 }}>
-                <span className="ad-lbl">What it does</span>
-                <input className="ad-in" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} placeholder="Optional" />
+                <span className="adm-lbl">What it does</span>
+                <input className="adm-in" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} placeholder="Optional" />
               </label>
             </div>
-            <span className="ad-cap">New flags start off. Nothing reads a flag until code checks for its key.</span>
-            {createError && <span className="ad-cap" role="alert" style={{ color: "var(--text-red)" }}>{createError}</span>}
+            <span className="adm-cap">New flags start off. Nothing reads a flag until code checks for its key.</span>
+            {createError && <span className="adm-cap" role="alert" style={{ color: "var(--text-red)" }}>{createError}</span>}
             <div className="hstack" style={{ gap: 8 }}>
-              <button type="button" className="ad-btn ad-btn-p" onClick={() => void create()} disabled={creating || !newId.trim()}>
+              <button type="button" className="adm-btn adm-btn-p" onClick={() => void create()} disabled={creating || !newId.trim()}>
                 {creating ? "Creating…" : "Create flag"}
               </button>
-              <button type="button" className="ad-btn" onClick={() => setShowNew(false)}>
+              <button type="button" className="adm-btn" onClick={() => setShowNew(false)}>
                 Cancel
               </button>
             </div>
           </div>
         )}
 
-        <div className="ad-card" style={{ overflow: "hidden" }}>
-          <div className="ad-scroll">
-            <table className="ad-tbl">
+        <div className="adm-card" style={{ overflow: "hidden" }}>
+          <div className="adm-scroll">
+            <table className="adm-tbl">
               <thead>
                 <tr>
                   <th style={{ width: 220 }}>Key</th>
@@ -149,15 +149,15 @@ export default function FlagsPage() {
                 {loading ? (
                   [0, 1, 2, 3].map((i) => (
                     <tr key={i}>
-                      <td><span className="ad-sk" style={{ width: 130, height: 11 }} /></td>
-                      <td><span className="ad-sk" style={{ width: "70%", height: 11 }} /></td>
-                      <td><span className="ad-sk" style={{ width: 60, height: 19, borderRadius: 99 }} /></td>
-                      <td><span className="ad-sk" style={{ width: 60, height: 11 }} /></td>
+                      <td><span className="adm-sk" style={{ width: 130, height: 11 }} /></td>
+                      <td><span className="adm-sk" style={{ width: "70%", height: 11 }} /></td>
+                      <td><span className="adm-sk" style={{ width: 60, height: 19, borderRadius: 99 }} /></td>
+                      <td><span className="adm-sk" style={{ width: 60, height: 11 }} /></td>
                     </tr>
                   ))
                 ) : flags.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="ad-cap" style={{ padding: "22px 12px" }}>
+                    <td colSpan={4} className="adm-cap" style={{ padding: "22px 12px" }}>
                       No flags yet. Run scripts/sql/feature-flags.sql, or add one with New flag.
                     </td>
                   </tr>
@@ -166,30 +166,30 @@ export default function FlagsPage() {
                     const failed = failure?.id === f.id;
                     return (
                       <tr key={f.id} className={failed ? "is-fail" : undefined}>
-                        <td><span className="ad-mono">{f.id}</span></td>
-                        <td>{f.description ?? <span className="ad-cap">—</span>}</td>
+                        <td><span className="adm-mono">{f.id}</span></td>
+                        <td>{f.description ?? <span className="adm-cap">—</span>}</td>
                         <td>
                           <button
                             type="button"
                             role="switch"
                             aria-checked={f.enabled}
                             aria-label={f.id}
-                            className={`ad-fl${f.enabled ? " is-on" : ""}${failed ? " is-fail" : ""}${busy === f.id ? " is-busy" : ""}`}
+                            className={`adm-fl${f.enabled ? " is-on" : ""}${failed ? " is-fail" : ""}${busy === f.id ? " is-busy" : ""}`}
                             disabled={busy === f.id}
                             onClick={() => void toggle(f.id, !f.enabled)}
                           >
-                            <span className="ad-sw" aria-hidden><i /></span>
+                            <span className="adm-sw" aria-hidden><i /></span>
                             {busy === f.id ? "Saving…" : f.enabled ? "On" : "Off"}
                           </button>
                         </td>
                         <td>
                           {failed ? (
-                            <span className="ad-pill ad-bad">
+                            <span className="adm-pill adm-bad">
                               <Ban width={12} height={12} aria-hidden />
                               Save failed · still {f.enabled ? "on" : "off"}
                             </span>
                           ) : (
-                            <span className="ad-cap">
+                            <span className="adm-cap">
                               {f.updated_at ? new Date(f.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—"}
                             </span>
                           )}
@@ -202,20 +202,20 @@ export default function FlagsPage() {
             </table>
           </div>
         </div>
-        <span className="ad-cap">Changes save on toggle. Apps pick them up on their next load.</span>
+        <span className="adm-cap">Changes save on toggle. Apps pick them up on their next load.</span>
       </div>
 
       {failure && failedFlag && (
-        <div className="ad-toast" role="alert">
+        <div className="adm-toast" role="alert">
           <Ban width={17} height={17} aria-hidden style={{ flex: "none", marginTop: 1 }} />
           <div className="vstack grow" style={{ gap: 3, minWidth: 0 }}>
             <span style={{ font: "700 13px var(--m-font-body)", overflowWrap: "anywhere" }}>Couldn’t save {failure.id}</span>
-            <span className="ad-toast-sub">
+            <span className="adm-toast-sub">
               {failure.status ? `Server returned ${failure.status}.` : "The request didn’t reach the server."} The flag was not changed and
               is still {failedFlag.enabled ? "on" : "off"}.
             </span>
           </div>
-          <button type="button" className="ad-btn" onClick={() => void toggle(failure.id, failure.wanted)}>
+          <button type="button" className="adm-btn" onClick={() => void toggle(failure.id, failure.wanted)}>
             Retry
           </button>
         </div>

@@ -156,41 +156,41 @@ export default function ConfigPage() {
           <AdminLoading />
         ) : (
           checkedAt && (
-            <span className="ad-cap">Checked {checkedAt.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</span>
+            <span className="adm-cap">Checked {checkedAt.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</span>
           )
         )}
-        <button type="button" className="ad-btn" onClick={() => void load()} disabled={loading || unsaved > 0} title={unsaved ? "Save or discard first" : undefined}>
+        <button type="button" className="adm-btn" onClick={() => void load()} disabled={loading || unsaved > 0} title={unsaved ? "Save or discard first" : undefined}>
           Re-check
         </button>
       </AdminTop>
-      <div className="ad-body">
+      <div className="adm-body">
         {error && <AdminError>{error}</AdminError>}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 330px), 1fr))", gap: 14, alignItems: "start" }}>
           <div className="vstack" style={{ gap: 14 }}>
             {/* Runtime limits */}
-            <div className="ad-card" style={{ overflow: "hidden" }}>
+            <div className="adm-card" style={{ overflow: "hidden" }}>
               <div className="hstack" style={{ gap: 10, padding: "12px 14px", borderBottom: "1px solid var(--m-ink-faint)" }}>
-                <h2 className="ad-h grow">Runtime limits</h2>
-                <span className="ad-cap">Applies without a deploy</span>
+                <h2 className="adm-h grow">Runtime limits</h2>
+                <span className="adm-cap">Applies without a deploy</span>
               </div>
-              <table className="ad-tbl">
+              <table className="adm-tbl">
                 <tbody>
                   {limitRows.map((r) => (
                     <tr key={r.key} style={r.dirty ? { background: "color-mix(in srgb, var(--m-cream-2) 50%, var(--m-card))" } : undefined}>
                       <td>
                         <div className="vstack" style={{ gap: 1 }}>
                           <label htmlFor={`cfg-${r.key}`} style={{ fontWeight: 700 }}>{r.label}</label>
-                          <span className="ad-mono" style={{ fontSize: 11, color: "var(--m-ink-soft)" }}>rate_limits.default.{r.key}</span>
+                          <span className="adm-mono" style={{ fontSize: 11, color: "var(--m-ink-soft)" }}>rate_limits.default.{r.key}</span>
                         </div>
                       </td>
                       <td>
                         <div className="hstack" style={{ gap: 8 }}>
                           {loading ? (
-                            <span className="ad-sk" style={{ width: 84, height: 30 }} />
+                            <span className="adm-sk" style={{ width: 84, height: 30 }} />
                           ) : (
-                            <input id={`cfg-${r.key}`} className={`ad-in${r.dirty ? " is-dirty" : ""}`} style={{ width: 84 }} value={r.value} onChange={(e) => r.set(e.target.value)} inputMode="numeric" />
+                            <input id={`cfg-${r.key}`} className={`adm-in${r.dirty ? " is-dirty" : ""}`} style={{ width: 84 }} value={r.value} onChange={(e) => r.set(e.target.value)} inputMode="numeric" />
                           )}
-                          {r.dirty && r.was !== undefined && <span className="ad-cap">was {r.was}</span>}
+                          {r.dirty && r.was !== undefined && <span className="adm-cap">was {r.was}</span>}
                         </div>
                       </td>
                     </tr>
@@ -199,39 +199,39 @@ export default function ConfigPage() {
                     <td>
                       <div className="vstack" style={{ gap: 1 }}>
                         <span style={{ fontWeight: 700 }}>Usage-counter failure mode</span>
-                        <span className="ad-mono" style={{ fontSize: 11, color: "var(--m-ink-soft)" }}>limits.fail_mode</span>
+                        <span className="adm-mono" style={{ fontSize: 11, color: "var(--m-ink-soft)" }}>limits.fail_mode</span>
                       </div>
                     </td>
                     <td>
                       <div className="hstack" style={{ gap: 8, flexWrap: "wrap" }}>
-                        <span className="ad-mono">{failMode === undefined ? "—" : JSON.stringify(failMode)}</span>
-                        <span className="ad-cap">Read-only · not read by the app yet</span>
+                        <span className="adm-mono">{failMode === undefined ? "—" : JSON.stringify(failMode)}</span>
+                        <span className="adm-cap">Read-only · not read by the app yet</span>
                       </div>
                     </td>
                   </tr>
                 </tbody>
               </table>
-              <div className="ad-foot" style={{ flexWrap: "wrap" }}>
-                <span className="ad-cap" role="status" style={limitsMsg && !limitsMsg.ok ? { color: "var(--text-red)" } : undefined}>
+              <div className="adm-foot" style={{ flexWrap: "wrap" }}>
+                <span className="adm-cap" role="status" style={limitsMsg && !limitsMsg.ok ? { color: "var(--text-red)" } : undefined}>
                   {limitsMsg?.text ?? (unsaved ? `${unsaved} unsaved change${unsaved === 1 ? "" : "s"}` : "For users with no plan. Plan limits are on Plans.")}
                 </span>
                 <div className="grow" />
-                <button type="button" className="ad-btn" onClick={discardLimits} disabled={!unsaved || savingLimits}>
+                <button type="button" className="adm-btn" onClick={discardLimits} disabled={!unsaved || savingLimits}>
                   Discard
                 </button>
-                <button type="button" className="ad-btn ad-btn-p" onClick={() => void saveLimits()} disabled={!unsaved || savingLimits}>
+                <button type="button" className="adm-btn adm-btn-p" onClick={() => void saveLimits()} disabled={!unsaved || savingLimits}>
                   {savingLimits ? "Saving…" : "Save limits"}
                 </button>
               </div>
             </div>
 
             {/* Checkout providers */}
-            <div className="ad-card" style={{ overflow: "hidden" }}>
+            <div className="adm-card" style={{ overflow: "hidden" }}>
               <div className="hstack" style={{ gap: 10, padding: "12px 14px", borderBottom: "1px solid var(--m-ink-faint)" }}>
-                <h2 className="ad-h grow">Checkout providers</h2>
-                <span className="ad-cap">Offered at checkout, per platform</span>
+                <h2 className="adm-h grow">Checkout providers</h2>
+                <span className="adm-cap">Offered at checkout, per platform</span>
               </div>
-              <table className="ad-tbl">
+              <table className="adm-tbl">
                 <tbody>
                   {PLATFORMS.map((p) => {
                     const dirty = platformProviders[p].slice().sort().join() !== savedProviders(rows, p).slice().sort().join();
@@ -239,7 +239,7 @@ export default function ConfigPage() {
                       <tr key={p}>
                         <td style={{ fontWeight: 700, width: 90 }} id={`cfg-pl-${p}`}>{PLATFORM_NAME[p]}</td>
                         <td>
-                          <div className="ad-seg" role="group" aria-labelledby={`cfg-pl-${p}`}>
+                          <div className="adm-seg" role="group" aria-labelledby={`cfg-pl-${p}`}>
                             {PROVIDER_OPTIONS.map((prov) => {
                               const on = platformProviders[p].includes(prov);
                               return (
@@ -262,7 +262,7 @@ export default function ConfigPage() {
                           </div>
                         </td>
                         <td style={{ width: 90, textAlign: "right" }}>
-                          <button type="button" className={`ad-btn${dirty ? " ad-btn-p" : ""}`} onClick={() => void savePlatform(p)} disabled={!dirty || savingPlatform === p}>
+                          <button type="button" className={`adm-btn${dirty ? " adm-btn-p" : ""}`} onClick={() => void savePlatform(p)} disabled={!dirty || savingPlatform === p}>
                             {savingPlatform === p ? "Saving…" : "Save"}
                           </button>
                         </td>
@@ -271,8 +271,8 @@ export default function ConfigPage() {
                   })}
                 </tbody>
               </table>
-              <div className="ad-foot">
-                <span className="ad-cap" role="status" style={platformMsg && !platformMsg.ok ? { color: "var(--text-red)" } : undefined}>
+              <div className="adm-foot">
+                <span className="adm-cap" role="status" style={platformMsg && !platformMsg.ok ? { color: "var(--text-red)" } : undefined}>
                   {platformMsg?.text ?? "A provider is only offered once it also has a price on Plans."}
                 </span>
               </div>
@@ -280,22 +280,22 @@ export default function ConfigPage() {
           </div>
 
           {/* Health */}
-          <div className="ad-card" style={{ overflow: "hidden" }}>
+          <div className="adm-card" style={{ overflow: "hidden" }}>
             <div className="hstack" style={{ gap: 10, padding: "12px 14px", borderBottom: "1px solid var(--m-ink-faint)" }}>
-              <h2 className="ad-h grow">Health</h2>
-              {providers && <span className="ad-cap">{checks.filter((c) => c.present).length} of {checks.length} set</span>}
+              <h2 className="adm-h grow">Health</h2>
+              {providers && <span className="adm-cap">{checks.filter((c) => c.present).length} of {checks.length} set</span>}
             </div>
             {providers ? (
               <ProviderHealth providers={providers} />
             ) : (
               <div className="vstack" style={{ gap: 10, padding: 14 }}>
                 {[0, 1, 2, 3, 4].map((i) => (
-                  <span key={i} className="ad-sk" style={{ width: "90%", height: 12 }} />
+                  <span key={i} className="adm-sk" style={{ width: "90%", height: 12 }} />
                 ))}
               </div>
             )}
-            <div className="ad-foot">
-              <span className="ad-cap">Shows whether each key exists. Values are never read back. Set them in Vercel → Environment Variables.</span>
+            <div className="adm-foot">
+              <span className="adm-cap">Shows whether each key exists. Values are never read back. Set them in Vercel → Environment Variables.</span>
             </div>
           </div>
         </div>

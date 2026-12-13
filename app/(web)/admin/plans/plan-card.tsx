@@ -132,44 +132,44 @@ export function PlanCard({ plan, onUpdated }: { plan: AdminPlan; onUpdated: (pla
   };
 
   return (
-    <div className="ad-card" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+    <div className="adm-card" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
       <div className="hstack" style={{ gap: 8, flexWrap: "wrap" }}>
-        <h2 className="ad-h">{plan.name}</h2>
-        <span className="ad-mono" style={{ color: "var(--m-ink-soft)" }}>{plan.id}</span>
-        <span className={`ad-pill ${plan.is_active ? "ad-ok" : "ad-mute"}`}>{plan.is_active ? "Active" : "Inactive"}</span>
+        <h2 className="adm-h">{plan.name}</h2>
+        <span className="adm-mono" style={{ color: "var(--m-ink-soft)" }}>{plan.id}</span>
+        <span className={`adm-pill ${plan.is_active ? "adm-ok" : "adm-mute"}`}>{plan.is_active ? "Active" : "Inactive"}</span>
       </div>
 
       {/* Limits */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
         <label className="vstack" style={{ gap: 5 }}>
-          <span className="ad-lbl">Name</span>
-          <input className="ad-in" value={name} onChange={(e) => setName(e.target.value)} />
+          <span className="adm-lbl">Name</span>
+          <input className="adm-in" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="vstack" style={{ gap: 5 }}>
-          <span className="ad-lbl">Bo chats / day</span>
-          <input className="ad-in" value={chatLimit} onChange={(e) => setChatLimit(e.target.value)} placeholder="Unlimited" inputMode="numeric" />
+          <span className="adm-lbl">Bo chats / day</span>
+          <input className="adm-in" value={chatLimit} onChange={(e) => setChatLimit(e.target.value)} placeholder="Unlimited" inputMode="numeric" />
         </label>
         <label className="vstack" style={{ gap: 5 }}>
-          <span className="ad-lbl">Photo scans / day</span>
-          <input className="ad-in" value={photoLimit} onChange={(e) => setPhotoLimit(e.target.value)} placeholder="Unlimited" inputMode="numeric" />
+          <span className="adm-lbl">Photo scans / day</span>
+          <input className="adm-in" value={photoLimit} onChange={(e) => setPhotoLimit(e.target.value)} placeholder="Unlimited" inputMode="numeric" />
         </label>
       </div>
       <div className="hstack" style={{ gap: 10, flexWrap: "wrap" }}>
-        <button type="button" role="switch" aria-checked={isActive} className={`ad-fl${isActive ? " is-on" : ""}`} onClick={() => setIsActive(!isActive)}>
-          <span className="ad-sw" aria-hidden><i /></span>
+        <button type="button" role="switch" aria-checked={isActive} className={`adm-fl${isActive ? " is-on" : ""}`} onClick={() => setIsActive(!isActive)}>
+          <span className="adm-sw" aria-hidden><i /></span>
           {isActive ? "Plan is active" : "Plan is inactive"}
         </button>
-        <span className="ad-cap">Empty limit = unlimited</span>
+        <span className="adm-cap">Empty limit = unlimited</span>
         <div className="grow" />
-        <button type="button" className="ad-btn" onClick={() => void savePlan()} disabled={!planDirty || savingPlan}>
+        <button type="button" className="adm-btn" onClick={() => void savePlan()} disabled={!planDirty || savingPlan}>
           {savingPlan ? "Saving…" : "Save plan"}
         </button>
       </div>
 
       {/* Prices */}
-      <div className="ad-card" style={{ overflow: "hidden" }}>
-        <div className="ad-scroll">
-          <table className="ad-tbl">
+      <div className="adm-card" style={{ overflow: "hidden" }}>
+        <div className="adm-scroll">
+          <table className="adm-tbl">
             <thead>
               <tr>
                 <th>Checkout provider</th>
@@ -183,7 +183,7 @@ export function PlanCard({ plan, onUpdated }: { plan: AdminPlan; onUpdated: (pla
             <tbody>
               {prices.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="ad-cap" style={{ padding: "16px 12px" }}>
+                  <td colSpan={6} className="adm-cap" style={{ padding: "16px 12px" }}>
                     No prices. Free plans don’t need one.
                   </td>
                 </tr>
@@ -196,10 +196,10 @@ export function PlanCard({ plan, onUpdated }: { plan: AdminPlan; onUpdated: (pla
                     <tr key={k}>
                       <td style={{ fontWeight: 700 }}>{PROVIDER_NAME[p.provider] ?? p.provider}</td>
                       <td>{p.platform}</td>
-                      <td><span className="ad-mono">{p.currency}</span></td>
+                      <td><span className="adm-mono">{p.currency}</span></td>
                       <td>
                         <input
-                          className={`ad-in${dirty ? " is-dirty" : ""}`}
+                          className={`adm-in${dirty ? " is-dirty" : ""}`}
                           style={{ width: 96 }}
                           value={value}
                           inputMode="decimal"
@@ -208,7 +208,7 @@ export function PlanCard({ plan, onUpdated }: { plan: AdminPlan; onUpdated: (pla
                         />
                       </td>
                       <td>{INTERVAL_NAME[p.interval] ?? p.interval}</td>
-                      <td><span className={`ad-pill ${p.is_active ? "ad-ok" : "ad-mute"}`}>{p.is_active ? "Live" : "Off"}</span></td>
+                      <td><span className={`adm-pill ${p.is_active ? "adm-ok" : "adm-mute"}`}>{p.is_active ? "Live" : "Off"}</span></td>
                     </tr>
                   );
                 })
@@ -231,24 +231,24 @@ export function PlanCard({ plan, onUpdated }: { plan: AdminPlan; onUpdated: (pla
       )}
 
       {error && (
-        <div className="ad-notice is-bad" role="alert">
+        <div className="adm-notice is-bad" role="alert">
           {error}
         </div>
       )}
 
       <div className="hstack" style={{ gap: 8, paddingTop: 4, borderTop: "1px solid var(--m-ink-faint)", flexWrap: "wrap" }}>
         {!adding && (
-          <button type="button" className="ad-btn" onClick={() => setAdding(true)}>
+          <button type="button" className="adm-btn" onClick={() => setAdding(true)}>
             <Plus width={14} height={14} aria-hidden />
             Add price
           </button>
         )}
-        <span className="ad-cap" role="status">{saved}</span>
+        <span className="adm-cap" role="status">{saved}</span>
         <div className="grow" />
-        <button type="button" className="ad-btn" onClick={() => setDrafts({})} disabled={!dirtyPrices.length || savingPrices}>
+        <button type="button" className="adm-btn" onClick={() => setDrafts({})} disabled={!dirtyPrices.length || savingPrices}>
           Discard
         </button>
-        <button type="button" className="ad-btn ad-btn-p" onClick={() => void savePrices()} disabled={!dirtyPrices.length || savingPrices}>
+        <button type="button" className="adm-btn adm-btn-p" onClick={() => void savePrices()} disabled={!dirtyPrices.length || savingPrices}>
           {savingPrices ? "Saving…" : "Save prices"}
         </button>
       </div>
@@ -295,8 +295,8 @@ function AddPrice({ planId, onSaved, onCancel }: { planId: string; onSaved: (p: 
 
   const sel = (label: string, value: string, set: (v: string) => void, opts: readonly string[], names?: Record<string, string>) => (
     <label className="vstack" style={{ gap: 5 }}>
-      <span className="ad-lbl">{label}</span>
-      <select className="ad-in" value={value} onChange={(e) => set(e.target.value)}>
+      <span className="adm-lbl">{label}</span>
+      <select className="adm-in" value={value} onChange={(e) => set(e.target.value)}>
         {opts.map((o) => (
           <option key={o} value={o}>{names?.[o] ?? o}</option>
         ))}
@@ -305,34 +305,34 @@ function AddPrice({ planId, onSaved, onCancel }: { planId: string; onSaved: (p: 
   );
 
   return (
-    <div className="ad-inset">
-      <h3 className="ad-h" style={{ fontSize: 12.5 }}>Add or replace a price</h3>
+    <div className="adm-inset">
+      <h3 className="adm-h" style={{ fontSize: 12.5 }}>Add or replace a price</h3>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 10 }}>
         {sel("Provider", provider, (v) => setProvider(v as typeof provider), PROVIDERS, PROVIDER_NAME)}
         {sel("Platform", platform, (v) => setPlatform(v as typeof platform), PLATFORMS)}
         {sel("Billing", interval, (v) => setInterval(v as typeof interval), INTERVALS, INTERVAL_NAME)}
         <label className="vstack" style={{ gap: 5 }}>
-          <span className="ad-lbl">Currency</span>
-          <input className="ad-in" value={currency} onChange={(e) => setCurrency(e.target.value)} maxLength={3} />
+          <span className="adm-lbl">Currency</span>
+          <input className="adm-in" value={currency} onChange={(e) => setCurrency(e.target.value)} maxLength={3} />
         </label>
         <label className="vstack" style={{ gap: 5 }}>
-          <span className="ad-lbl">Price</span>
-          <input className="ad-in" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="749" />
+          <span className="adm-lbl">Price</span>
+          <input className="adm-in" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="749" />
         </label>
         {(provider === "apple" || provider === "google") && (
           <label className="vstack" style={{ gap: 5 }}>
-            <span className="ad-lbl">Store product id</span>
-            <input className="ad-in" value={productId} onChange={(e) => setProductId(e.target.value)} />
+            <span className="adm-lbl">Store product id</span>
+            <input className="adm-in" value={productId} onChange={(e) => setProductId(e.target.value)} />
           </label>
         )}
       </div>
-      <span className="ad-cap">A price for a provider + platform that already exists replaces it.</span>
-      {error && <span className="ad-cap" role="alert" style={{ color: "var(--text-red)" }}>{error}</span>}
+      <span className="adm-cap">A price for a provider + platform that already exists replaces it.</span>
+      {error && <span className="adm-cap" role="alert" style={{ color: "var(--text-red)" }}>{error}</span>}
       <div className="hstack" style={{ gap: 8 }}>
-        <button type="button" className="ad-btn ad-btn-p" onClick={() => void submit()} disabled={busy || !amount.trim()}>
+        <button type="button" className="adm-btn adm-btn-p" onClick={() => void submit()} disabled={busy || !amount.trim()}>
           {busy ? "Saving…" : "Save price"}
         </button>
-        <button type="button" className="ad-btn" onClick={onCancel}>
+        <button type="button" className="adm-btn" onClick={onCancel}>
           Cancel
         </button>
       </div>

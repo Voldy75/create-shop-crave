@@ -31,23 +31,23 @@ export default function PlansPage() {
 
   return (
     <>
-      <AdminTop title="Plans">{loading ? <AdminLoading /> : <span className="ad-cap">{plans.length} plans</span>}</AdminTop>
-      <div className="ad-body">
+      <AdminTop title="Plans">{loading ? <AdminLoading /> : <span className="adm-cap">{plans.length} plans</span>}</AdminTop>
+      <div className="adm-body">
         {error && <AdminError>{error}</AdminError>}
-        <span className="ad-cap">
+        <span className="adm-cap">
           Each plan is one entitlement. Checkout picks the provider; each provider has its own price in its own currency.
         </span>
         {loading ? (
           [0, 1].map((i) => (
-            <div key={i} className="ad-card" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
-              <span className="ad-sk" style={{ width: 160, height: 13 }} />
-              <span className="ad-sk" style={{ width: "100%", height: 30 }} />
-              <span className="ad-sk" style={{ width: "100%", height: 80 }} />
+            <div key={i} className="adm-card" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+              <span className="adm-sk" style={{ width: 160, height: 13 }} />
+              <span className="adm-sk" style={{ width: "100%", height: 30 }} />
+              <span className="adm-sk" style={{ width: "100%", height: 80 }} />
             </div>
           ))
         ) : plans.length === 0 && !error ? (
-          <div className="ad-card" style={{ padding: 18 }}>
-            <span className="ad-cap">No plans in the database. Run scripts/sql/admin-console.sql.</span>
+          <div className="adm-card" style={{ padding: 18 }}>
+            <span className="adm-cap">No plans in the database. Run scripts/sql/admin-console.sql.</span>
           </div>
         ) : (
           plans.map((plan) => <PlanCard key={plan.id} plan={plan} onUpdated={handleUpdated} />)
