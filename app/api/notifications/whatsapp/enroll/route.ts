@@ -1,77 +1,87 @@
-import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth-guard";
-import { TWILIO_FROM, TWILIO_JOIN_CODE } from "@/lib/twilio";
+import { readJsonObject } from "@/lib/bo/guard";
+import { TWILIO_FROM, TWILIO_JOIN_CODE, whatsappCode } from "@/lib/twilio";
 
 export const maxDuration = 10;
 
-interface Body {
-  phone: string; // accepts any free-form; we normalize
-}
-
 function normalizeE164(input: string, defaultCountryCode = "91"): string | null {
   const digits = input.replace(/\D+/g, "");
-  if (digits.length === 0) return null;
+  if (digits.length === 0 || digits.length > 15) return null;
   if (digits.length >= 11) return `+${digits}`;
   if (digits.length === 10) return `+${defaultCountryCode}${digits}`;
   return null;
 }
 
 /**
- * Begin WhatsApp opt-in for the current user.
- * 1. Stores their phone (normalized to E.164)
- * 2. Flips whatsapp_status to 'pending' + whatsapp_enabled=true
- * 3. Returns the Twilio Sandbox JOIN instructions to display in the UI
+ * Turn WhatsApp on for the current user. Body: { phone } to set a number, or
+ * {} to use the one already saved (none saved: the screen asks for it next).
  *
- * After this, the user must text "join <code>" to TWILIO_FROM from that phone.
- * The Twilio webhook (/api/notifications/whatsapp/webhook) flips status to
- * 'active' once we see any inbound from a matching phone.
+ * A number gets messages only once its owner has texted us this user's own
+ * code from it (the webhook checks). Until then the status is 'pending' and
+ * the response says what to text. A number already confirmed stays confirmed.
  */
 export async function POST(req: Request) {
-  let body: Body;
-  try {
-    body = (await req.json()) as Body;
-  } catch {
-    return Response.json({ error: "invalid_body" }, { status: 400 });
-  }
+  const guard = await requireUser();
+  if (guard instanceof Response) return guard;
+  const { user } = guard;
 
-  const phone = normalizeE164(body.phone || "");
-  if (!phone) {
+  const body = await readJsonObject(req);
+  if (!body) return Response.json({ error: "invalid_body" }, { status: 400 });
+  const given = body.phone === undefined ? null : normalizeE164(String(body.phone));
+  if (body.phone !== undefined && !given) {
     return Response.json(
       { error: "invalid_phone", message: "Enter a 10-digit number or include country code." },
       { status: 400 },
     );
   }
 
-  const guard = await requireUser();
-  if (guard instanceof Response) return guard;
-  const { user } = guard;
+  const service = await createServiceClient();
+  const { data: row, error: readError } = await service
+    .from("notification_subscriptions")
+    .select("phone_e164, whatsapp_status")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (readError) {
+    console.error("whatsapp/enroll:", readError.message);
+    return Response.json({ error: "lookup_failed", message: "Couldn't turn WhatsApp on. Try again." }, { status: 500 });
+  }
 
-  const supabase = await createClient();
-  const { error } = await supabase
+  const phone = given ?? (row?.phone_e164 as string | null | undefined) ?? null;
+  const confirmed = !!phone && row?.phone_e164 === phone && row.whatsapp_status === "active";
+  const code = phone && !confirmed ? whatsappCode(user.id, phone) : null;
+  if (phone && !confirmed && !code) {
+    return Response.json({ error: "not_configured", message: "WhatsApp isn't available right now." }, { status: 503 });
+  }
+
+  const { error } = await service
     .from("notification_subscriptions")
     .upsert(
       {
         user_id: user.id,
         whatsapp_enabled: true,
-        whatsapp_status: "pending",
-        phone_e164: phone,
+        ...(code ? { whatsapp_status: "pending", phone_e164: phone } : {}),
         updated_at: new Date().toISOString(),
       },
       { onConflict: "user_id" },
     );
   if (error) {
     console.error("whatsapp/enroll:", error.message);
-    return Response.json({ error: "persist_failed", message: error.message }, { status: 500 });
+    return Response.json({ error: "persist_failed", message: "Couldn't turn WhatsApp on. Try again." }, { status: 500 });
   }
 
-  // Strip the "whatsapp:" prefix for human display.
-  const sandboxNumber = TWILIO_FROM.replace(/^whatsapp:/, "");
   return Response.json({
     ok: true,
     phone,
-    joinInstructions: {
-      to: sandboxNumber,                       // e.g. "+14155238886"
-      text: `join ${TWILIO_JOIN_CODE}`,        // e.g. "join clothes-electric"
-    },
+    ...(code
+      ? {
+          joinInstructions: {
+            to: TWILIO_FROM.replace(/^whatsapp:/, ""), // e.g. "+14155238886"
+            // Only Twilio's shared sandbox number needs its own message first.
+            join: TWILIO_JOIN_CODE ? `join ${TWILIO_JOIN_CODE}` : null,
+            code,
+          },
+        }
+      : {}),
   });
 }

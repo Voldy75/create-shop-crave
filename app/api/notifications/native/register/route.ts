@@ -1,4 +1,4 @@
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth-guard";
 
 export const maxDuration = 10;
@@ -42,8 +42,7 @@ export async function POST(req: Request) {
     return Response.json({ error: "persist_failed" }, { status: 500 });
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase
+  const { error } = await service
     .from("notification_subscriptions")
     .upsert(
       {
@@ -57,7 +56,7 @@ export async function POST(req: Request) {
     );
   if (error) {
     console.error("native/register:", error.message);
-    return Response.json({ error: "persist_failed", message: error.message }, { status: 500 });
+    return Response.json({ error: "persist_failed" }, { status: 500 });
   }
   return Response.json({ ok: true });
 }

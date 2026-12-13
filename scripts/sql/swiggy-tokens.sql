@@ -1,3 +1,7 @@
+-- RETIRED: tokens live in mcp_connections (mcp-registry.sql) and nothing reads
+-- or writes this table. It stays, empty and closed to the browser, because
+-- mcp-registry.sql still copies from it when re-run.
+--
 -- Swiggy MCP per-user OAuth tokens.
 -- One row per user; updated on each (re)authorization. Idempotent — safe to re-run.
 --
@@ -21,13 +25,8 @@ alter table public.swiggy_tokens enable row level security;
 drop policy if exists "swiggy_tokens_select_own" on public.swiggy_tokens;
 drop policy if exists "swiggy_tokens_delete_own" on public.swiggy_tokens;
 
--- Users can see their own (so the UI can show connection state + expiry).
--- They CANNOT insert or update tokens directly — only the service-role
--- callback route persists tokens, since the OAuth code exchange happens
--- server-side.
-create policy "swiggy_tokens_select_own" on public.swiggy_tokens
-  for select using (auth.uid() = user_id);
+-- Service role only.
+revoke all on public.swiggy_tokens from anon, authenticated;
 
--- Users can disconnect (delete their own row).
-create policy "swiggy_tokens_delete_own" on public.swiggy_tokens
-  for delete using (auth.uid() = user_id);
+-- Old v1 tokens lasted 5 days.
+delete from public.swiggy_tokens where expires_at < now();

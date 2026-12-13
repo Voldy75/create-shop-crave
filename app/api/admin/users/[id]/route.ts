@@ -207,6 +207,14 @@ export async function PATCH(
     return Response.json({ error: updateError.message }, { status: 500 });
   }
 
+  // The status check in lib/auth-guard.ts is what stops a banned user in the
+  // app. This also stops their session renewing, so it ends for direct
+  // database access too, at most an hour later.
+  if (hasStatus && (before.status === "banned" || after.status === "banned")) {
+    const { error: banError } = await svc.auth.admin.updateUserById(id, { ban_duration: after.status === "banned" ? "876000h" : "none" });
+    if (banError) console.error("admin: auth ban update failed; save the status again to retry:", banError.message);
+  }
+
   // One audit row per field that actually changed.
   const auditPromises: Promise<void>[] = [];
   if (hasStatus && before.status !== after.status) {

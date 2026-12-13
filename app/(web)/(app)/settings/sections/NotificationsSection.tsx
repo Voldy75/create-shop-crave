@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Bell, MessageCircle, Info, Send, Loader2, Copy, Utensils, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { useUser } from "@/app/context/UserContext";
-import { getMySubscription, upsertMySubscription } from "@/lib/notifications-client";
+import { getMySubscription } from "@/lib/notifications-client";
 import { enableWebPush, disableWebPush, isPushSupported, pushPermission, sendTestPush } from "@/lib/push-client";
 import { enrollWhatsApp, disableWhatsApp, sendWhatsAppTest, type JoinInstructions } from "@/lib/whatsapp-client";
 import { getSwiggyStatus, startSwiggyAuth, disconnectSwiggy, type SwiggyStatus } from "@/lib/swiggy-client";
@@ -89,14 +89,11 @@ export function NotificationsSection() {
       } else {
         const willEnable = !(sub?.whatsappEnabled ?? false);
         if (willEnable) {
-          if (sub?.phoneE164) {
-            const next = await upsertMySubscription({ whatsappEnabled: true });
-            if (next) setSub(next);
-            toast(sub.whatsappStatus === "active" ? "WhatsApp turned on" : "WhatsApp turned on — complete the JOIN step below");
-          } else {
-            const next = await upsertMySubscription({ whatsappEnabled: true });
-            if (next) setSub(next);
-          }
+          const result = await enrollWhatsApp();
+          if (!result.ok) { toast(result.reason || "Couldn't turn WhatsApp on"); return; }
+          setJoinInstructions(result.joinInstructions || null);
+          setSub(await getMySubscription());
+          if (result.phone) toast(result.joinInstructions ? "Almost there — send your code below" : "WhatsApp turned on");
         } else {
           await disableWhatsApp();
           setSub(await getMySubscription());
@@ -121,15 +118,14 @@ export function NotificationsSection() {
       if (!result.ok) { toast(result.reason || "Couldn't enroll"); return; }
       setJoinInstructions(result.joinInstructions || null);
       setSub(await getMySubscription());
-      toast("Phone saved — complete the JOIN step on WhatsApp");
+      toast("Phone saved — now send your code on WhatsApp");
     } finally { setEnrollLoading(false); }
   };
 
   const handleResendJoin = async () => {
-    if (sub?.phoneE164 && !joinInstructions) {
-      const result = await enrollWhatsApp(sub.phoneE164);
-      if (result.ok) setJoinInstructions(result.joinInstructions || null);
-    }
+    const result = await enrollWhatsApp();
+    if (result.ok) setJoinInstructions(result.joinInstructions || null);
+    else toast(result.reason || "Couldn't get your code");
   };
 
   const handleWhatsAppTest = async () => {
@@ -137,7 +133,7 @@ export function NotificationsSection() {
     try {
       const result = await sendWhatsAppTest();
       if (result.ok) toast("Test WhatsApp sent.");
-      else if (result.channelClosed) { toast("Session closed — re-send the JOIN code."); setSub(await getMySubscription()); }
+      else if (result.channelClosed) { toast("Session closed — send your code again."); setSub(await getMySubscription()); }
       else toast(`Test failed: ${result.reason}`);
     } finally { setWTesting(false); }
   };
@@ -194,7 +190,7 @@ export function NotificationsSection() {
         icon={MessageCircle} title="WhatsApp"
         subtitle="Daily nudge via Twilio Sandbox"
         enabled={sub?.whatsappEnabled ?? false}
-        status={sub?.whatsappStatus === "active" ? "Connected" : sub?.whatsappStatus === "pending" ? "Pending join" : sub?.whatsappEnabled ? "Awaiting phone" : "Off"}
+        status={sub?.whatsappStatus === "active" ? "Connected" : sub?.whatsappStatus === "pending" ? "Waiting for your code" : sub?.whatsappEnabled ? "Awaiting phone" : "Off"}
         tone={sub?.whatsappStatus === "active" ? "active" : sub?.whatsappEnabled ? "pending" : "off"}
         saving={saving}
         onToggle={() => toggle("whatsapp")}
@@ -204,9 +200,8 @@ export function NotificationsSection() {
             enrollLoading={enrollLoading} joinInstructions={joinInstructions}
             onEnroll={handleEnroll} onResendJoin={handleResendJoin}
             onTest={handleWhatsAppTest} testing={wTesting}
-            onCopyJoin={async () => {
-              if (!joinInstructions) return;
-              try { await navigator.clipboard.writeText(joinInstructions.text); toast("Copied"); } catch { toast("Copy failed"); }
+            onCopy={async (text) => {
+              try { await navigator.clipboard.writeText(text); toast("Copied"); } catch { toast("Copy failed"); }
             }}
           />
         }
@@ -307,10 +302,10 @@ function SwiggyCard({ status, busy, onConnect, onDisconnect }: { status: SwiggyS
   );
 }
 
-function WhatsAppDetail({ sub, phoneInput, setPhoneInput, enrollLoading, joinInstructions, onEnroll, onResendJoin, onTest, testing, onCopyJoin }: {
+function WhatsAppDetail({ sub, phoneInput, setPhoneInput, enrollLoading, joinInstructions, onEnroll, onResendJoin, onTest, testing, onCopy }: {
   sub: NotificationSubscription | null; phoneInput: string; setPhoneInput: (v: string) => void;
   enrollLoading: boolean; joinInstructions: JoinInstructions | null; onEnroll: () => void;
-  onResendJoin: () => void; onTest: () => void; testing: boolean; onCopyJoin: () => void;
+  onResendJoin: () => void; onTest: () => void; testing: boolean; onCopy: (text: string) => void;
 }) {
   if (!sub?.whatsappEnabled) return null;
   if (!sub.phoneE164) {
@@ -328,16 +323,18 @@ function WhatsAppDetail({ sub, phoneInput, setPhoneInput, enrollLoading, joinIns
   if (sub.whatsappStatus === "pending") {
     return (
       <div className="flex flex-col gap-1.5 mt-1">
-        <p style={{ fontSize: "11px", color: "var(--m-ink-soft)" }}>Send this JOIN code on WhatsApp:</p>
+        <p style={{ fontSize: "11px", color: "var(--m-ink-soft)" }}>{joinInstructions ? <>On WhatsApp, message <strong>{joinInstructions.to}</strong>{joinInstructions.join ? ", in this order:" : ":"}</> : "Send your code on WhatsApp to finish."}</p>
         {joinInstructions ? (
-          <div className="flex items-center gap-2">
-            <code className="px-2 py-1 font-mono" style={{ fontSize: "12px", background: "var(--m-cream-2)", borderRadius: "6px", color: "var(--m-ink)" }}>{joinInstructions.text}</code>
-            <button onClick={onCopyJoin} className="px-2 py-1" style={{ fontSize: "11px", background: "var(--m-cream-2)", border: "1px solid var(--m-ink-faint)", borderRadius: "999px", color: "var(--m-ink)" }}>
+          [joinInstructions.join, joinInstructions.code].filter((t) => t !== null).map((text) => (
+          <div key={text} className="flex items-center gap-2">
+            <code className="px-2 py-1 font-mono" style={{ fontSize: "12px", background: "var(--m-cream-2)", borderRadius: "6px", color: "var(--m-ink)" }}>{text}</code>
+            <button onClick={() => onCopy(text)} aria-label={`Copy ${text}`} className="px-2 py-1" style={{ fontSize: "11px", background: "var(--m-cream-2)", border: "1px solid var(--m-ink-faint)", borderRadius: "999px", color: "var(--m-ink)" }}>
               <Copy className="w-3 h-3 inline" /> Copy
             </button>
           </div>
+          ))
         ) : (
-          <SmallButton onClick={onResendJoin} loading={false} icon={Info}>Show join code</SmallButton>
+          <SmallButton onClick={onResendJoin} loading={false} icon={Info}>Show my code</SmallButton>
         )}
       </div>
     );
@@ -350,5 +347,5 @@ function WhatsAppDetail({ sub, phoneInput, setPhoneInput, enrollLoading, joinIns
       </div>
     );
   }
-  return <Note color="var(--text-red)">Channel revoked. Toggle off and on, then re-send JOIN.</Note>;
+  return <Note color="var(--text-red)">Messages are stopped. Turn WhatsApp off and on to start again.</Note>;
 }

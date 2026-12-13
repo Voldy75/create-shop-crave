@@ -39,12 +39,30 @@ drop policy if exists "notification_subscriptions_delete_own" on public.notifica
 
 create policy "notification_subscriptions_select_own" on public.notification_subscriptions
   for select using (auth.uid() = user_id);
-create policy "notification_subscriptions_insert_own" on public.notification_subscriptions
-  for insert with check (auth.uid() = user_id);
 create policy "notification_subscriptions_update_own" on public.notification_subscriptions
   for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "notification_subscriptions_delete_own" on public.notification_subscriptions
   for delete using (auth.uid() = user_id);
+
+-- Settings are changed through /api/notifications/* (service role). The browser
+-- writes only its own push details, to clear them at sign-out
+-- (lib/push-client.ts releaseDevicePush). RLS picks rows; column grants pick
+-- columns. Keep the revoke before the grant.
+revoke insert, update on public.notification_subscriptions from anon, authenticated;
+grant update (web_push_enabled, web_push_subscription, native_push_enabled, native_push_token, updated_at)
+  on public.notification_subscriptions to authenticated;
+
+-- A confirmed WhatsApp number belongs to one account. Where several already
+-- hold the same one, each has to confirm it again with their own code.
+update public.notification_subscriptions
+   set whatsapp_status = 'pending', updated_at = now()
+ where whatsapp_status = 'active'
+   and phone_e164 in (select phone_e164 from public.notification_subscriptions
+                       where whatsapp_status = 'active' and phone_e164 is not null
+                       group by phone_e164 having count(*) > 1);
+create unique index if not exists notification_subscriptions_active_phone_uidx
+  on public.notification_subscriptions (phone_e164)
+  where whatsapp_status = 'active';
 
 -- Index for finding all opted-in users in the cron (faster than scanning entire table).
 create index if not exists notification_subscriptions_active_idx

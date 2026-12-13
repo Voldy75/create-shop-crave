@@ -8,6 +8,7 @@
  * caller (Settings test button or the daily cron) can react without crashing.
  */
 
+import { createHmac } from "node:crypto";
 import twilio, { type Twilio } from "twilio";
 
 const ACCOUNT_SID = process.env.TWILIO_ACCOUNT_SID ?? "";
@@ -62,16 +63,26 @@ export async function sendWhatsApp(toE164: string, body: string): Promise<SendWh
 }
 
 /**
+ * What a user texts us to confirm a number is theirs. Tied to both the user
+ * and the number, so a text from that phone confirms no other account.
+ * Null when Twilio is not configured.
+ */
+export function whatsappCode(userId: string, phoneE164: string): string | null {
+  if (!AUTH_TOKEN) return null;
+  const digest = createHmac("sha256", AUTH_TOKEN).update(`whatsapp-code:${userId}:${phoneE164}`).digest("hex");
+  return `MESHI ${digest.slice(0, 8).toUpperCase()}`;
+}
+
+/**
  * Verify the X-Twilio-Signature on inbound webhook requests.
- * Returns true if valid OR if AUTH_TOKEN is unconfigured (we only skip for
- * local dev where the env var is missing; production always has it set).
+ * Without AUTH_TOKEN nothing can be verified: accepted in local dev only.
  */
 export function validateTwilioSignature(
   signature: string | null,
   webhookUrl: string,
   params: Record<string, string>,
 ): boolean {
-  if (!AUTH_TOKEN) return true; // local dev fallback
+  if (!AUTH_TOKEN) return process.env.NODE_ENV === "development";
   if (!signature) return false;
   return twilio.validateRequest(AUTH_TOKEN, signature, webhookUrl, params);
 }

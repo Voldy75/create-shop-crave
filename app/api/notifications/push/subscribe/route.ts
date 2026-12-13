@@ -1,5 +1,6 @@
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth-guard";
+import { isPushService } from "@/lib/web-push";
 import type { PushSubscriptionJSON } from "@/lib/types";
 
 export const maxDuration = 10;
@@ -23,6 +24,10 @@ export async function POST(req: Request) {
   if (!body.subscription?.endpoint || !body.subscription?.keys?.p256dh || !body.subscription?.keys?.auth) {
     return Response.json({ error: "invalid_subscription" }, { status: 400 });
   }
+  if (!isPushService(body.subscription.endpoint)) {
+    console.warn("push/subscribe: unknown push service:", String(body.subscription.endpoint).slice(0, 60));
+    return Response.json({ error: "unsupported_push_service" }, { status: 400 });
+  }
 
   const guard = await requireUser();
   if (guard instanceof Response) return guard;
@@ -40,8 +45,7 @@ export async function POST(req: Request) {
     return Response.json({ error: "persist_failed" }, { status: 500 });
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase
+  const { error } = await service
     .from("notification_subscriptions")
     .upsert(
       {
@@ -54,7 +58,7 @@ export async function POST(req: Request) {
     );
   if (error) {
     console.error("push/subscribe:", error.message);
-    return Response.json({ error: "persist_failed", message: error.message }, { status: 500 });
+    return Response.json({ error: "persist_failed" }, { status: 500 });
   }
   return Response.json({ ok: true });
 }

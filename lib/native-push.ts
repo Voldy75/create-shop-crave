@@ -80,6 +80,7 @@ async function getAccessToken(sa: ServiceAccount): Promise<string | null> {
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
       assertion: jwt,
     }),
+    signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) return null;
   const json = (await res.json()) as { access_token?: string; expires_in?: number };
@@ -99,6 +100,14 @@ export async function sendNativePush(
   const sa = serviceAccount();
   if (!sa) return { ok: false, notConfigured: true };
 
+  try {
+    return await send(sa, token, msg);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message.slice(0, 200) : "send_failed" };
+  }
+}
+
+async function send(sa: ServiceAccount, token: string, msg: { title: string; body: string; url?: string }): Promise<NativePushResult> {
   const accessToken = await getAccessToken(sa);
   if (!accessToken) return { ok: false, error: "token_mint_failed" };
 
@@ -112,6 +121,7 @@ export async function sendNativePush(
         data: msg.url ? { url: msg.url } : undefined,
       },
     }),
+    signal: AbortSignal.timeout(10_000),
   });
 
   if (res.ok) return { ok: true, status: res.status };
