@@ -138,9 +138,22 @@ export default function ChatPage() {
   // a static-rendering bailout warning under Next 16.
   return (
     <Suspense fallback={null}>
-      <ChatPageInner />
+      <ChatVisit />
     </Suspense>
   );
+}
+
+/**
+ * Chat reads a button's hand-off only as it opens. A button pressed inside chat
+ * comes back to this same page, so open it afresh for each new hand-off. The
+ * thread being left is already in the history. `h` disappearing is chat
+ * tidying the URL after reading it, not a new visit.
+ */
+function ChatVisit() {
+  const h = useSearchParams()?.get("h") ?? null;
+  const [visit, setVisit] = useState(h);
+  if (h && h !== visit) setVisit(h);
+  return <ChatPageInner key={visit} />;
 }
 
 interface ParsedChatData {
@@ -366,7 +379,7 @@ function ChatPageInner() {
 
   const handleSuggestionClick = (s: string) => setInput(s);
 
-  /** Bo's recipe card: cook on the recipe's own page, or ask Bo for the groceries. */
+  /** Recipe cards: cook on the recipe's own page, or ask Bo in this thread. */
   const cookActions = {
     start: (recipe: RecipeData) => {
       setActiveRecipe(recipe);
@@ -392,6 +405,8 @@ function ChatPageInner() {
       }))
     );
     setError(null);
+    // Back to the mode it ran in: Bo's view prints a plain chat's cards as raw JSON.
+    if (Boolean(c.agentMode) !== agentMode) agentPref.set(Boolean(c.agentMode));
     // A restored thread's artifacts belong to that thread, so the rail resets
     // rather than keeping the previous conversation's recipe on screen.
     setRailOpen(false);
@@ -686,14 +701,14 @@ function ChatPageInner() {
 
                   {data && (
                     <div className="mx-auto w-full max-w-5xl space-y-5">
-                      {(data.type === "recipe" || data.type === "both") && data.recipe && <RecipeView data={data.recipe} />}
+                      {(data.type === "recipe" || data.type === "both") && data.recipe && <RecipeView data={data.recipe} onAsk={cookActions.ask} busy={isLoading} />}
                       {data.type === "both" && (
                         <div className="flex items-center justify-center py-1">
                           <span className="t-cap">or</span>
                         </div>
                       )}
                       {(data.type === "restaurant" || data.type === "both") && data.restaurantSuggestion && (
-                        <RestaurantView data={data.restaurantSuggestion} />
+                        <RestaurantView data={data.restaurantSuggestion} busy={isLoading} />
                       )}
                     </div>
                   )}

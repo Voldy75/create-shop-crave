@@ -70,14 +70,17 @@ HISTORICAL — the index directly below is the current picture.
    - The new mobile screens signed in (#68), on a real iPhone and on Android.
    - The first admin save on Plans, Flags, MCP providers and Config (item 5
      above).
-2. ~~Merge PR #73~~ — done, live 2026-12-13.
-3. **The rest of the private audit report**: items 7, 8, 15, 18, 19, 20 and its
+2. **The rest of the private audit report**: items 7, 8, 15, 18, 19, 20 and its
    hardening list. Do these before A4 (store release). Its payment items are
    done in code (#72), but no real payment has been made.
-4. "Dine out", "Order via agent" and the DineOut button on cards INSIDE web chat
-   may do nothing: they navigate to `/chat`, which is already open and reads
-   the URL only on mount. Read from code, not tested; older than #62.
-5. zod 3 → 4, as its own PR, with a live AI check.
+3. zod 3 → 4, as its own PR, with a live AI check.
+
+**Buttons on cards inside web chat** ("Dine out", "Order via agent", "Book a
+table") did nothing, because chat reads a hand-off only as it opens. Fixed on
+`fix/in-chat-order-buttons`: "Dine out" asks in the same thread; the two
+ordering buttons open a new Bo thread (`ChatVisit` in the chat page). Reopening
+a saved chat on web now restores its own mode, as mobile did. Tested in a
+browser with a stand-in account and stubbed replies, not with the real Bo.
 
 ### What changed in #65 to #72
 
