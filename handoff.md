@@ -44,10 +44,16 @@ HISTORICAL — the index directly below is the current picture.
    and what is left: "Dependency advisories".
 4. **PRs #65 to #72, merged and live.** Grouped under "What changed" below.
    82 tests pass on `main`; eslint's 17 errors are old.
-5. **Admin: one account now has the role (2026-12-13).** No admin action is
-   recorded yet. **With an ad blocker on, the whole console was blank**: blockers
-   hid the `.ad-*` classes. PR #73 (live 2026-12-13) renamed them to `.adm-*`;
-   not yet seen signed in with a blocker on.
+5. **Admin console: working in production (2026-12-13), one admin.** Ad blockers
+   used to blank it by hiding its `.ad-*` classes; PR #73 (live) renamed them to
+   `.adm-*`. **Never name a class `ad-*`.**
+   - Confirmed by the owner and the database logs: all six screens load, and
+     restricting then unrestricting a user on Users saved, with both changes in
+     `admin_audit_log`. Restrict takes two clicks: the first only opens the
+     reason form.
+   - **Not tried yet:** saving on Plans, Flags, MCP providers or Config (these
+     change the live app for everyone), and banning or changing a plan or role.
+     Make the first change on each a small one that is needed, then check it.
 
 **Next, in order:**
 1. **Live checks nobody has done yet** (owner; everything below is live but was
@@ -62,9 +68,8 @@ HISTORICAL — the index directly below is the current picture.
    - The reconnect messages with a Swiggy login that has really expired
      (#65, #70).
    - The new mobile screens signed in (#68), on a real iPhone and on Android.
-   - All six admin screens as the real admin, then one harmless change:
-     restrict a spare test account, set it back, look for both in "Admin
-     actions". Flags, plans and config change the live app.
+   - The first admin save on Plans, Flags, MCP providers and Config (item 5
+     above).
 2. **The rest of the private audit report.** All 20 numbered items are done in
    code; the last six are in PR #76 (see "Notifications" below). Left: the SQL
    step named there, then its "needs validation" and hardening lists. Do these
@@ -275,9 +280,10 @@ admin and account APIs return 401. What the release did NOT turn on: checkout
    restaurant ordering are out of scope by the design file's own note.)
 
 **C. Built, never proven for real**
-11. **Admin console with a real admin** — verified only via a temporary bypass +
-   mocked API responses (both themes, 375px). The w12i "isn't an admin" card has
-   not been rendered at all. A2 is done, so it can be checked now. → "Phase 4 — WF12".
+11. **Admin console with a real admin** — **mostly DONE 2026-12-13**: all six
+   screens and a user status change work live ("Since Bo shipped", item 5). Left:
+   saving on Plans, Flags, MCP and Config, and the w12i "isn't an admin" card,
+   which nobody has seen rendered. → "Phase 4 — WF12".
 12. **A real account deletion** — never run end-to-end (guards, abort path and
    UI were verified without deleting anything). Do it once on a throwaway
    account, ideally with a Stripe test subscription. → "Phase 2 — WF11".
@@ -3631,7 +3637,8 @@ the 190KB file out of context. Flow line offsets are found with
 
 Two things that can happen in parallel and unblock more than they cost:
 
-- **Seed `user_profiles.role = 'admin'`** (SQL in "Blocked on you" §1 — NOT
+- ~~Seed an admin~~ **DONE 2026-12-13, and the console works live** ("Since Bo
+  shipped", item 5). Original note: seed `user_profiles.role = 'admin'` (SQL in "Blocked on you" §1 — NOT
   the `ADMIN_EMAIL` env var, which is the migration path and puts your email in
   the client bundle if you also set the public twin). Until then the entire
   admin console built in Phases 7–8 has never been seen rendered — only
