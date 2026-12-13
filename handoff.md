@@ -1,12 +1,12 @@
 # Handoff — Crave & Create (web + mobile, unified)
 
-Last updated: 2026-12-12. Written for a session with zero prior context.
+Last updated: 2026-12-13. Written for a session with zero prior context.
 Supersedes the two separate handoffs that lived in the web and mobile repos.
 
 **Latest work (newest first), so a returning reader is not misled by the older
-sections below:** **PR #63 is open and not merged (checked 2026-12-12)** —
-dependency updates plus this handoff update. Before that, **PR #62 went live on
-2026-11-29** after a security audit. See "Since Bo shipped" just below.
+sections below:** **PRs #65 to #72 are merged and live (checked
+2026-12-13)**: fixes from a security audit, plus the mobile app brought level
+with the web app. See "Since Bo shipped" just below.
 Before that: **Bo shipped to production on 2026-11-09** — `feat/bo-agent`
 merged into `main` as PR #60 (merge commit `4bd9608`) with `bo_agent` ON, so
 Bo is live for every user (see "Bo agent" and "Where Bo stands"). Before that:
@@ -19,7 +19,7 @@ moved to Dynamic Client Registration, and dark-mode contrast was fixed on both
 trees. Anything below that frames "Phase 10" as the most recent work is
 HISTORICAL — the index directly below is the current picture.
 
-## Since Bo shipped (2026-11-29 to 2026-12-12)
+## Since Bo shipped (2026-11-29 to 2026-12-13)
 
 1. **Security audit of `main` at `02c2a83`** (2026-11-29). Local sandbox, dummy
    data, production not contacted. The run is marked *incomplete*: reduced
@@ -39,72 +39,107 @@ HISTORICAL — the index directly below is the current picture.
    - Tested locally on web and mobile with AI calls stubbed (web with a
      temporary fake user). Live, signed out: pages 200, `/api/agent` 410.
      **Not tested:** a real signed-in chat or order since the change.
-3. **PR #63, open.** Next 16.4.6, MCP SDK 1.32.2, sharp 0.35.6, Capacitor
-   iOS/Android 7.6.11, in-range transitive updates. CI green, no conflicts.
-   Details and what is left: "Dependency advisories". (This text ships in #63:
-   if you are reading it on `main`, #63 has merged.)
+3. **PR #63, merged and live 2026-12-12.** Next 16.4.6, MCP SDK 1.32.2, sharp
+   0.35.6, Capacitor iOS/Android 7.6.11, in-range transitive updates. Details
+   and what is left: "Dependency advisories".
+4. **PRs #65 to #72, merged and live.** Grouped under "What changed" below.
+   82 tests pass on `main`; eslint's 17 errors are old.
+5. **Admin: one account now has the role (2026-12-13).** No admin action is
+   recorded yet. **With an ad blocker on, the whole console is blank**: blockers
+   hide the `.ad-*` classes. PR #73 renames them to `.adm-*` (open when this was
+   written). Until it ships, turn the blocker off for the site.
 
 **Next, in order:**
-1. Merge #63 if it is still open. Until then production runs the old versions.
-2. ~~Swiggy error detection~~ — PR #65, live 2026-12-12
-   (`lib/mcp/errors.ts`, run `npx vitest run lib/mcp`). Not yet seen in the live
-   app with a Swiggy login that has really expired.
-3. The remaining fixes in the private audit report, in its order. **Work
-   through it before any launch step in section A (A1, A4).** Its two approval
-   card items are PR #66, live 2026-12-12 (test: `npx vitest run lib/bo`):
-   - The card's facts are read from Swiggy, never from Bo: the saved address the
-     order goes to, and for Dineout the restaurant, time, deal and price
-     (`get_available_slots` sends its slots only in `_meta`). All of it is read
-     again before placing; any change, or an approval not recorded on this
-     task, means nothing is placed and Bo asks again.
-   - A Swiggy write tool not listed in `lib/bo/policy.ts` is now refused.
-   - Dineout bill payment (`cartType: DINEOUT`) is refused.
-   - **Not verified live:** any card after this change. Check one Instamart,
-     one Food and one free Dineout card, tapping Change.
-   Sign-out now clears this device (`clearLocalAccountData`), PR #67, live
-   2026-12-13 (test: `npx vitest run lib/account-client`):
-   - It uploads meals the account lacks, asks first, then wipes. Leave with a
-     full page load after `signOut()` returns true.
-   - `crave_deviceOwner` ties local data to one account; a different account
-     signing in clears it before any sync.
-   - Signing in on an empty device restores diet, allergies and tastes from Bo's
-     saved profile. Without that consent, the user must set them again.
-   Signing out now also stops this device's notifications, on
-   `fix/sign-out-push` (test: `npx vitest run lib/push-client`):
-   - `releaseDevicePush` clears the account's row only where it names this
-     device, and unsubscribes the browser or phone. It also runs when a
-     different account signs in without a sign-out.
-   - Registering a device removes it from every other account's row.
-   - The phone registers for push only while someone is signed in, so the
-     permission prompt now comes after sign-in, not at first launch.
-   - After signing back in, web push is off until turned on again in Settings.
-   - **Not verified live:** a real push on a browser or a phone.
-   Two Bo follow-ups, PR #70, live 2026-12-13 (test: `npx vitest run lib/bo`):
-   - An approval works once: `claimApproval` stamps `usedAt` on the request's
-     event just before Swiggy is called. No schema change. A failed call uses it
-     up too, so Bo has to ask again.
-   - If the Swiggy login stops working while a UPI payment is pending
-     (`needsReconnect` in `plan.payment`), the status strip and one push say so,
-     and the watch finishes by itself after a reconnect, when the chat is open.
-   - The payment watcher now really retries a failed connection; its own lease
-     used to stop it after one try.
-   - **Not verified live:** either one with a real order.
-   Payments, account deletion and AI limits, PR #72 (test:
-   `npx vitest run lib/billing-server.test.ts lib/ai-limits.test.ts`). No schema change:
-   - Pro access follows what Razorpay and Stripe report. When creating the Stripe
-     webhook, enable exactly `checkout.session.completed`,
-     `customer.subscription.updated` and `customer.subscription.deleted`.
-   - Refunding in Razorpay or Stripe does not end a pass already given: cancel
-     the Stripe subscription, or set the `pro_subscriptions` row to `cancelled`.
-   - Bo reserves a turn's steps before the model runs (`reserveTaskSteps`) and
-     returns the unused ones. `agent_task_record_steps` in SQL is now unused.
-   - When an account or its usage cannot be read, AI and ordering ask the user
-     to try again. Everything else keeps working.
-   - **Not verified live:** any real payment, and Bo's Stop button on Vercel.
+1. **Live checks nobody has done yet** (owner; everything below is live but was
+   only tested locally or with stand-ins):
+   - One small real Bo order, approved and paid by the owner. On 2026-12-13
+     production had no used approval, so the single-use step (#70) has never run
+     there. If it fails, Bo refuses to order; it does not order twice.
+   - Approval cards (#66): one Instamart, one Food, one free Dineout table,
+     tapping Change.
+   - Sign out and back in with a real account (#67), and a real push before and
+     after signing out (#71). Nobody has push turned on in production.
+   - The reconnect messages with a Swiggy login that has really expired
+     (#65, #70).
+   - The new mobile screens signed in (#68), on a real iPhone and on Android.
+   - All six admin screens as the real admin, then one harmless change:
+     restrict a spare test account, set it back, look for both in "Admin
+     actions". Flags, plans and config change the live app.
+2. **Merge PR #73**, the admin class rename (item 5 above), if still open.
+3. **The rest of the private audit report**: items 7, 8, 15, 18, 19, 20 and its
+   hardening list. Do these before A4 (store release). Its payment items are
+   done in code (#72), but no real payment has been made.
 4. "Dine out", "Order via agent" and the DineOut button on cards INSIDE web chat
    may do nothing: they navigate to `/chat`, which is already open and reads
    the URL only on mount. Read from code, not tested; older than #62.
 5. zod 3 → 4, as its own PR, with a live AI check.
+
+### What changed in #65 to #72
+
+**Swiggy login errors, PR #65, 2026-12-12** (`npx vitest run lib/mcp`)
+- A login that stops working is told apart from Swiggy being busy
+  (`lib/mcp/errors.ts`), and the user is asked to reconnect.
+
+**Bo approval cards, PR #66, 2026-12-12** (`npx vitest run lib/bo`)
+- The card's facts are read from Swiggy, never from Bo: the saved address the
+  order goes to, and for Dineout the restaurant, time, deal and price
+  (`get_available_slots` sends its slots only in `_meta`). All of it is read
+  again before placing; any change, or an approval not recorded on this
+  task, means nothing is placed and Bo asks again.
+- A Swiggy write tool not listed in `lib/bo/policy.ts` is refused.
+- Dineout bill payment (`cartType: DINEOUT`) is refused.
+
+**Sign-out clears the device, PR #67, 2026-12-13** (`npx vitest run lib/account-client`)
+- It uploads meals the account lacks, asks first, then wipes
+  (`clearLocalAccountData`). Leave with a full page load after `signOut()`
+  returns true.
+- `crave_deviceOwner` ties local data to one account; a different account
+  signing in clears it before any sync.
+- Signing in on an empty device restores diet, allergies and tastes from Bo's
+  saved profile. Without that consent, the user must set them again.
+
+**Mobile level with web, PR #68, and iPhone fixes, PR #69, 2026-12-13**
+- Chat history, cook mode, servings, week editing, goals, coach, saved places,
+  search and dark mode are on `/m`. Left out: Arena (Pro-only) and "Open now"
+  (no opening hours).
+- Logic both trees need now lives in `lib/`; change it there, not in a page.
+- Mobile text fields stay at 16px or more, or iOS zooms the page. Screens with a
+  photo or map at the top opt out of the status-bar strip with `.bleed-top`.
+- New store blockers are in `MOBILE_SETUP.md`: the default app address serves an
+  old version, iOS needs a 15.0 minimum, and `@capacitor/keyboard` is undecided.
+
+**Sign-out stops notifications, PR #71, 2026-12-13** (`npx vitest run lib/push-client`)
+- `releaseDevicePush` clears the account's row only where it names this
+  device, and unsubscribes the browser or phone. It also runs when a
+  different account signs in without a sign-out.
+- Registering a device removes it from every other account's row.
+- The phone registers for push only while someone is signed in, so the
+  permission prompt comes after sign-in, not at first launch.
+- After signing back in, web push is off until turned on again in Settings.
+
+**Bo approvals and payments, PR #70, 2026-12-13** (`npx vitest run lib/bo`)
+- An approval works once: `claimApproval` stamps `usedAt` on the request's
+  event just before Swiggy is called. No schema change. A failed call uses it
+  up too, so Bo has to ask again.
+- If the Swiggy login stops working while a UPI payment is pending
+  (`needsReconnect` in `plan.payment`), the status strip and one push say so,
+  and the watch finishes by itself after a reconnect, when the chat is open.
+- The payment watcher now really retries a failed connection; its own lease
+  used to stop it after one try.
+- **Not verified live:** either one with a real order.
+
+**Payments, account deletion and AI limits, PR #72, 2026-12-13**
+(`npx vitest run lib/billing-server.test.ts lib/ai-limits.test.ts`). No schema change.
+- Pro access follows what Razorpay and Stripe report. When creating the Stripe
+  webhook, enable exactly `checkout.session.completed`,
+  `customer.subscription.updated` and `customer.subscription.deleted`.
+- Refunding in Razorpay or Stripe does not end a pass already given: cancel
+  the Stripe subscription, or set the `pro_subscriptions` row to `cancelled`.
+- Bo reserves a turn's steps before the model runs (`reserveTaskSteps`) and
+  returns the unused ones. `agent_task_record_steps` in SQL is now unused.
+- When an account or its usage cannot be read, AI and ordering ask the user
+  to try again. Everything else keeps working.
+- **Not verified live:** any real payment, and Bo's Stop button on Vercel.
 
 ## Goal
 
@@ -125,8 +160,8 @@ the consolidated index directly below.
 Everything still to execute, most-blocking first. Each line points at the
 section with the detail; this list is a map, not the territory. When you finish
 something, update BOTH this index and the section it points to.
-**Refreshed 2026-12-12 for Bo, the AI SDK and dependencies; the owner-side
-blockers (A) were last checked against live systems 2026-10-24** —
+**Refreshed 2026-12-13 for the audit fixes, mobile and admin; the payment env
+vars and the other owner-side blockers (A) were last checked 2026-10-24** —
 items closed since the last refresh are listed at the end so nobody re-opens
 them.
 
@@ -159,7 +194,8 @@ of the five payment vars (A1). Supabase: 6 users, **0 admins** (A2 not done),
 subscriptions, no admin actions logged. Live site: `/`, `/welcome`,
 `/m/settings/preferences`, `/api/flags` all 200; latest `main` deploy
 succeeded. So every blocker below is still open exactly as written, except
-npm audit, which grew (see D).
+npm audit, which grew (see D). *(Since then: A2 is done and Swiggy is live with
+one connection. Production on 2026-12-13: 7 users, 1 admin.)*
 
 **Released 2026-10-11.** [PR #33](https://github.com/Voldy75/create-shop-crave/pull/33)
 merged `merge/mobile-into-web` into `main` (merge commit, history kept) and the
@@ -173,12 +209,13 @@ admin and account APIs return 401. What the release did NOT turn on: checkout
 1. **Payment env vars** — the ONLY missing Vercel vars that block anything:
    `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `STRIPE_SECRET_KEY`,
    `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRO_PRICE_ID`. Without them checkout cannot
-   run; the rest of the site works. **Work through the private audit
-   report first** ("Since Bo shipped"). Other web vars were verified set on
+   run; the rest of the site works. The audit's payment fixes are in (#72);
+   enable only the three Stripe webhook events listed under #72 in "Since Bo
+   shipped". Other web vars were verified set on
    2026-09-24. → "Blocked on you" §1.
-2. **Seed an admin** — `user_profiles.role = 'admin'` for your account (SQL in
-   "Blocked on you" §1). No env var; do NOT set `NEXT_PUBLIC_ADMIN_EMAIL` (it
-   would publish your email in the client bundle). Also unblocks item 11.
+2. ~~**Seed an admin**~~ — **DONE 2026-12-13** (one account has the role). Do
+   NOT set `NEXT_PUBLIC_ADMIN_EMAIL`: it would publish your email in the client
+   bundle. To add another: "Blocked on you" §1, or Admin → Users.
 3. **Supabase redirect URL** — add `com.cravecreate.app://auth/callback`.
    Native sign-in cannot work without it. → "Blocked on you" §3.
 4. **Native accounts + builds** — toolchain is DONE (iOS runs as a dev build in
@@ -213,7 +250,8 @@ admin and account APIs return 401. What the release did NOT turn on: checkout
 **C. Built, never proven for real**
 11. **Admin console with a real admin** — verified only via a temporary bypass +
    mocked API responses (both themes, 375px). The w12i "isn't an admin" card has
-   not been rendered at all. Needs A2. → "Phase 4 — WF12".
+   not been rendered at all. A2 is done, so it can be checked now; an ad blocker
+   blanks it until the class rename ships ("Since Bo shipped"). → "Phase 4 — WF12".
 12. **A real account deletion** — never run end-to-end (guards, abort path and
    UI were verified without deleting anything). Do it once on a throwaway
    account, ideally with a Stripe test subscription. → "Phase 2 — WF11".
@@ -235,7 +273,7 @@ admin and account APIs return 401. What the release did NOT turn on: checkout
 - **Mobile delete confirmation** — typed DELETE today; F10 drew Google
   re-auth. Switch only once native sign-in is verified on a device (A3 + A4).
   → "Phase 3 — F10".
-- ~~npm audit triage~~ — done in PR #63 (open). → "Dependency advisories".
+- ~~npm audit triage~~ — done in PR #63 (live). → "Dependency advisories".
 
 **Closed since the last refresh — do not re-open**
 - 2026-10-24: service-role client fixed to never carry the user session
@@ -512,14 +550,13 @@ map falls back on mobile and on localhost. Google Cloud Console allowlist fix, n
   - `tar` 7.5.24 (dev only, via `@capacitor/cli`): fixed only in 8.x, which
     Capacitor 7's CLI does not accept. Goes away with a Capacitor major upgrade.
     It is not part of the deployed site.
-- GitHub's alert count on `main` drops only after #63 merges.
 - Of the eight criticals open on 2026-11-29, only the two Capacitor ones looked
   reachable, and only in native builds.
 - **npm 10's `npm audit fix` / `npm update` crash on this lockfile**
   (`reading 'edgesOut'`). Use `npx npm@11 audit fix --package-lock-only
   --ignore-scripts` in a folder holding only the two package files, copy the
   lockfile back, then `npm ci`.
-- Lint with `npx eslint app components lib proxy.ts` (19 known errors). `eslint .`
+- Lint with `npx eslint app components lib proxy.ts` (17 known errors). `eslint .`
   crawls generated files under `.claude/worktrees` and takes many minutes.
 
 `npm audit` went **43 → 14** and the only CRITICAL is cleared. What changed and
@@ -2185,7 +2222,7 @@ Bo migrations are applied to dev only: `bo_food_profile_and_consent`,
       Gemini's daily quota); the link in the Uber app on a phone.
 
 **Where Bo stands (2026-11-09; updated 2026-12-12).** Items 1–19 are in production (#60, merged
-into `main` with `bo_agent` ON; still ON 2026-12-12). #62 changed how chat links and buttons
+into `main` with `bo_agent` ON; still ON 2026-12-13). #62 changed how chat links and buttons
 reach Bo (see "Since Bo shipped"). Nothing in the list below has been recorded as done since. Tested before the merge on the
 `feat/bo-agent` preview, which uses the production database: sign-in (the
 preview URL was added to production Supabase's redirect URLs) and Swiggy,
