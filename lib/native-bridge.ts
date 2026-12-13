@@ -70,8 +70,9 @@ export async function shareContent(opts: { title?: string; text?: string; url?: 
       const { Share } = await import("@capacitor/share");
       await Share.share(opts);
       return;
-    } catch {
-      /* fall through to web */
+    } catch (e) {
+      // Closing the sheet rejects too; falling through would open a second one.
+      if (/cancel/i.test(String((e as Error)?.message))) return;
     }
   }
   if (typeof navigator !== "undefined" && "share" in navigator) {

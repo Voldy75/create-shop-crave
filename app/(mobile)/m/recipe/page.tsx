@@ -134,7 +134,7 @@ export default function MobileRecipe() {
     <div style={{ minHeight: "100dvh", background: "var(--m-cream)" }}>
       {/* Hero */}
       <div
-        className={img ? "imgfill" : "ph ph-saffron"}
+        className={`bleed-top ${img ? "imgfill" : "ph ph-saffron"}`}
         style={{
           height: 310,
           backgroundImage: img ? `url(${img})` : undefined,

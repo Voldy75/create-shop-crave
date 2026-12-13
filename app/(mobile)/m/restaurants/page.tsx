@@ -158,7 +158,7 @@ export default function MobileRestaurants() {
   };
 
   return (
-    <div style={{ minHeight: "100dvh", background: "var(--m-cream)", position: "relative", overflow: "hidden" }}>
+    <div className="bleed-top" style={{ minHeight: "100dvh", background: "var(--m-cream)", position: "relative", overflow: "hidden" }}>
       <RestaurantMap pins={pins} center={location} activeLabel={active} onSelect={setActive} />
 
       {/* Search + filters, floating over the map */}

@@ -66,9 +66,8 @@ const config: CapacitorConfig = {
       "lxaaclelfhjmqrhdqzxp.supabase.co",
     ],
   },
-  ios: {
-    contentInset: "always",
-  },
+  // No ios.contentInset: every /m page already pads for the notch and home
+  // indicator with env(safe-area-inset-*), so "always" counted it twice.
   android: {
     allowMixedContent: false,
   },

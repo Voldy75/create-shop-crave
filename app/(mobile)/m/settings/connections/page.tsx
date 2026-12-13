@@ -103,7 +103,7 @@ export default function MobileConnectionsPage() {
   const shell: React.CSSProperties = {
     minHeight: "100dvh",
     background: "var(--m-cream)",
-    padding: "20px 18px calc(env(safe-area-inset-bottom, 8px) + 28px)",
+    padding: "calc(env(safe-area-inset-top, 12px) + 10px) 18px calc(env(safe-area-inset-bottom, 8px) + 28px)",
     gap: 14,
   };
 
