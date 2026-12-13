@@ -38,7 +38,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     {
       status: task.status,
       mode: task.mode,
-      payment: w ? { result: w.result ?? "pending", amount: w.amount ?? null, startedAt: w.startedAt, endedAt: w.endedAt ?? null } : null,
+      payment: w ? { result: w.result ?? "pending", amount: w.amount ?? null, startedAt: w.startedAt, endedAt: w.endedAt ?? null, reconnect: !w.result && !!w.needsReconnect } : null,
     },
     { headers: { "Cache-Control": "no-store" } }
   );

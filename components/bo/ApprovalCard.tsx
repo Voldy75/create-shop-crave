@@ -215,6 +215,8 @@ export function ApprovalCard({ part, respond, busy, payment }: { part: ApprovalP
           : { text: "Swiggy didn’t send a payment link, so this can’t be paid here. It will close by itself.", tone: "warn" }
         : output?.reason === "cart_changed"
         ? { text: "The cart changed after you approved it, so nothing was ordered. Bo will show the new cart.", tone: "warn" }
+        : output?.reason === "already_used"
+        ? { text: `You already approved this once, so it wasn’t sent again. Check ${booking ? "Dineout" : "Swiggy"} before trying again.`, tone: "warn" }
         : output?.aborted
           ? { text: output.reason === "booking_changed" ? "The details changed after you approved them, so nothing was booked." : booking ? "Nothing was booked." : "Nothing was ordered.", tone: "warn" }
           : { text: booking ? "Sent to Dineout." : "Sent to Swiggy.", tone: "ok" };

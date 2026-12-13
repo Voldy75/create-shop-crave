@@ -249,16 +249,17 @@ export async function addTaskEvent(
  * fingerprint the user saw on the card, when there is a cart — or null if
  * there was none (or the task is not the user's). First, not latest: the SDK
  * runs toolApproval again on the turn that carries the user's answer.
+ * `id` and `data` are for claimApproval.
  */
 export async function findApprovalRequest(
   userId: string,
   taskId: string,
   toolCallId: string
-): Promise<{ fingerprint: string | null } | null> {
+): Promise<{ id: number; data: Record<string, unknown>; fingerprint: string | null } | null> {
   const sb = await createServiceClient();
   const { data, error } = await sb
     .from("agent_task_events")
-    .select("data")
+    .select("id, data")
     .eq("task_id", taskId)
     .eq("user_id", userId)
     .eq("kind", "approval_requested")
@@ -268,8 +269,26 @@ export async function findApprovalRequest(
     .maybeSingle();
   if (error) throw new Error(`approval read failed: ${error.message}`);
   if (!data) return null;
-  const fp = (data.data as { fingerprint?: unknown } | null)?.fingerprint;
-  return { fingerprint: typeof fp === "string" ? fp : null };
+  const d = (data.data ?? {}) as Record<string, unknown>;
+  return { id: data.id as number, data: d, fingerprint: typeof d.fingerprint === "string" ? d.fingerprint : null };
+}
+
+/**
+ * Use up an approval: true for exactly one caller, false for everyone after.
+ * One conditional UPDATE, so two requests at the same moment cannot both win
+ * (the second waits on the row, then no longer matches).
+ */
+export async function claimApproval(userId: string, request: { id: number; data: Record<string, unknown> }): Promise<boolean> {
+  const sb = await createServiceClient();
+  const { data, error } = await sb
+    .from("agent_task_events")
+    .update({ data: { ...request.data, usedAt: new Date().toISOString() } })
+    .eq("id", request.id)
+    .eq("user_id", userId)
+    .is("data->>usedAt", null)
+    .select("id");
+  if (error) throw new Error(`approval claim failed: ${error.message}`);
+  return (data ?? []).length === 1;
 }
 
 /**

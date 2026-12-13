@@ -20,7 +20,13 @@ vi.mock("@/lib/bo/tasks", () => ({
   },
   findApprovalRequest: async (_u: string, task: string, id: string) => {
     const e = db.events.find((x) => x.task === task && x.kind === "approval_requested" && x.data?.toolCallId === id);
-    return e ? { fingerprint: (e.data?.fingerprint as string) ?? null } : null;
+    return e ? { id: db.events.indexOf(e), data: e.data ?? {}, fingerprint: (e.data?.fingerprint as string) ?? null } : null;
+  },
+  claimApproval: async (_u: string, r: { id: number }) => {
+    const e = db.events[r.id];
+    if (e.data?.usedAt) return false;
+    e.data = { ...e.data, usedAt: "now" };
+    return true;
   },
 }));
 
@@ -163,6 +169,21 @@ test("an answer with no recorded request on this task is refused, even for an un
   expect(placed).toEqual([]);
   expect(db.events.filter((e) => e.task === "t2")).toEqual([]);
   expect(r.text).toBe("done");
+});
+
+test("one approval places one order or booking, however often it is sent", async () => {
+  for (const [tool, input, name] of [
+    ["swiggy_im__checkout", CHECKOUT, "checkout"],
+    ["swiggy_dineout__book_table", TABLE, "book_table"],
+  ] as const) {
+    db.events = [];
+    placed = [];
+    const a = await ask(tool, input);
+    await Promise.all([approve(a.messages, a.req!.approvalId!), approve(a.messages, a.req!.approvalId!)]);
+    await approve(a.messages, a.req!.approvalId!);
+    expect(placed).toEqual([name]);
+    expect(db.events.filter((e) => e.kind === "error")).toHaveLength(2);
+  }
 });
 
 test("no card when the request cannot be recorded, or the address is not the user's", async () => {

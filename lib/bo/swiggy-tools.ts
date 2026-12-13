@@ -16,7 +16,9 @@
  *   4. On the user's tap the next request carries the signed approval;
  *      execute reads it all again and refuses unless it still matches the
  *      fingerprint the user saw. An answer whose request was not recorded on
- *      THIS task is refused: there is nothing to compare it with.
+ *      THIS task is refused: there is nothing to compare it with. The approval
+ *      is then used up (claimApproval) before Swiggy is called, so a resent or
+ *      doubled request cannot place it twice.
  * Without BO_APPROVAL_SECRET nothing that needs approval can run at all.
  *
  * Swiggy payloads are returned to the model but never stored: events keep
@@ -36,13 +38,16 @@ import { mcpErrorKind } from "@/lib/mcp/errors";
 import { sanitizeToolSchema } from "@/lib/mcp/schema";
 import { decide, PLACES_ORDER, type ToolDecision } from "@/lib/bo/policy";
 import { bookingSummary, cartBill, cartFingerprint, cartJson, cartLooksEmpty, cartSummary, hash, resultText, savedAddress, slotDate, type CartBill } from "@/lib/bo/approval";
-import { addTaskEvent, findApprovalRequest, getTask, logId, updateTask, type TaskMode } from "@/lib/bo/tasks";
+import { addTaskEvent, claimApproval, findApprovalRequest, getTask, logId, updateTask, type TaskMode } from "@/lib/bo/tasks";
 import { compactToolResult } from "@/lib/bo/trim";
 import { paymentLink, paymentShape, pendingPayment } from "@/lib/bo/follow";
 import type { BoDevice } from "@/lib/bo/prompt";
 import { AFTER_BOOKING } from "@/lib/bo/ride-tools";
 
 const NOT_PLACED_YET = "NOT placed yet: Swiggy is waiting for the user's payment.";
+
+const ALREADY_USED =
+  "This approval was already used once, so it was not sent to Swiggy again. The first time may have gone through: check the user's orders or bookings before offering to do it again.";
 
 /** The cart each order tool places, per Swiggy service. */
 const CART_TOOL: Record<string, string> = { food: "get_food_cart", im: "get_cart" };
@@ -183,15 +188,15 @@ export async function buildBoTools(open: OpenServer[], ctx: BoToolContext) {
 
           if (m.decision.kind === "approve") {
             // Reaching execute means the SDK verified a signed user approval.
-            const approved = (await findApprovalRequest(ctx.userId, ctx.taskId, toolCallId))?.fingerprint;
-            if (!approved) return { aborted: true, reason: "not_approved" };
+            const request = await findApprovalRequest(ctx.userId, ctx.taskId, toolCallId);
+            if (!request?.fingerprint) return { aborted: true, reason: "not_approved" };
             let now: Approvable;
             try {
               now = await readApprovable(m, args);
             } catch (err) {
               return errorResult(err);
             }
-            if ("refuse" in now || now.fingerprint !== approved) {
+            if ("refuse" in now || now.fingerprint !== request.fingerprint) {
               const order = PLACES_ORDER.has(key);
               const reason = order ? "cart_changed" : "booking_changed";
               await addTaskEvent(ctx.userId, ctx.taskId, "error", { tool: key, summary: reason });
@@ -202,6 +207,10 @@ export async function buildBoTools(open: OpenServer[], ctx: BoToolContext) {
                   ? "The cart or the address changed after the user approved it. Nothing was ordered. Show the new cart and ask again."
                   : "The table's details or price changed after the user approved them. Nothing was booked. Check the slots and ask again.",
               };
+            }
+            if (!(await claimApproval(ctx.userId, request))) {
+              await addTaskEvent(ctx.userId, ctx.taskId, "error", { tool: key, summary: "already_used" });
+              return { aborted: true, reason: "already_used", note: ALREADY_USED };
             }
             await addTaskEvent(ctx.userId, ctx.taskId, "approval_granted", { tool: key, data: { toolCallId } });
             await updateTask(ctx.userId, ctx.taskId, { status: "executing" }).catch(() => {});

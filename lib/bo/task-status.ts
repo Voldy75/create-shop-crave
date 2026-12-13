@@ -88,7 +88,11 @@ export function awaitingPayment(s: BoTaskStatus | null): boolean {
 export function boTaskStatus(messages: ReadonlyArray<Msg>, follow?: TaskFollow | null): BoTaskStatus | null {
   const s = fromMessages(messages);
   const result = follow?.payment?.result;
-  if (!s || !awaitingPayment(s) || !result || result === "pending") return s;
+  if (!s || !awaitingPayment(s) || !result) return s;
+  if (result === "pending") {
+    if (!follow?.payment?.reconnect) return s;
+    return { ...s, tone: "warn", label: "Bo can’t check your payment", detail: "Your Swiggy login stopped working. In Settings, disconnect Swiggy and connect it again. If you paid, check the Swiggy app before ordering again." };
+  }
   const amount = follow?.payment?.amount ?? undefined;
   const stages = s.stages;
   const at = (stage: string) => Math.max(0, stages.indexOf(stage));
@@ -158,6 +162,8 @@ function fromMessages(messages: ReadonlyArray<Msg>): BoTaskStatus | null {
           at(kind, "Your OK", booking ? "Couldn’t book" : "Couldn’t place the order", "warn", "Nothing was charged. Bo will say what happened.");
         } else if (done && out?.reason === "cart_changed") {
           at(kind, "Cart", "The cart changed", "warn", "Nothing was ordered. Bo will show the new bill.");
+        } else if (done && out?.reason === "already_used") {
+          at(kind, "Your OK", "Already sent once", "warn", `Check ${booking ? "Dineout" : "Swiggy"} before trying again.`);
         } else if (done && out?.aborted) {
           at(kind, booking ? "Slot" : "Cart", "Nothing was placed", "warn");
         } else if (done && /PENDING_PAYMENT/.test(outText(p))) {
