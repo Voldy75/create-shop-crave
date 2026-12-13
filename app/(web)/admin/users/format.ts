@@ -3,9 +3,9 @@ import type { AdminUserRow, Platform, UserStatus } from "./types";
 /** Display helpers shared by the users table and the detail drawer. */
 
 export const STATUS_PILL: Record<UserStatus, { cls: string; label: string }> = {
-  active: { cls: "ad-ok", label: "Active" },
-  restricted: { cls: "ad-warn", label: "Restricted" },
-  banned: { cls: "ad-bad", label: "Banned" },
+  active: { cls: "adm-ok", label: "Active" },
+  restricted: { cls: "adm-warn", label: "Restricted" },
+  banned: { cls: "adm-bad", label: "Banned" },
 };
 
 export const PLATFORM_LABEL: Record<Platform, string> = { web: "Web", ios: "iOS", android: "Android" };

@@ -35,9 +35,9 @@ export function ProviderHealth({ providers }: { providers: ProvidersBlock }) {
           className="hstack"
           style={{ gap: 8, padding: "7px 14px", borderBottom: "1px solid color-mix(in srgb, var(--m-ink) 6%, transparent)" }}
         >
-          <span className="ad-dot" style={{ background: c.present ? "var(--m-forest)" : "var(--m-red)" }} aria-hidden />
-          <span className="ad-mono grow" style={{ fontSize: 11.5 }}>{c.envVar}</span>
-          <span className={`ad-pill ${c.present ? "ad-ok" : "ad-bad"}`}>{c.present ? "Set" : "Missing"}</span>
+          <span className="adm-dot" style={{ background: c.present ? "var(--m-forest)" : "var(--m-red)" }} aria-hidden />
+          <span className="adm-mono grow" style={{ fontSize: 11.5 }}>{c.envVar}</span>
+          <span className={`adm-pill ${c.present ? "adm-ok" : "adm-bad"}`}>{c.present ? "Set" : "Missing"}</span>
         </li>
       ))}
     </ul>
