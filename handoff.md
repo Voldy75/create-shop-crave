@@ -45,9 +45,9 @@ HISTORICAL — the index directly below is the current picture.
 4. **PRs #65 to #72, merged and live.** Grouped under "What changed" below.
    82 tests pass on `main`; eslint's 17 errors are old.
 5. **Admin: one account now has the role (2026-12-13).** No admin action is
-   recorded yet. **With an ad blocker on, the whole console is blank**: blockers
-   hide the `.ad-*` classes. PR #73 renames them to `.adm-*` (open when this was
-   written). Until it ships, turn the blocker off for the site.
+   recorded yet. **With an ad blocker on, the whole console was blank**: blockers
+   hid the `.ad-*` classes. PR #73 (live 2026-12-13) renamed them to `.adm-*`;
+   not yet seen signed in with a blocker on.
 
 **Next, in order:**
 1. **Live checks nobody has done yet** (owner; everything below is live but was
@@ -65,14 +65,17 @@ HISTORICAL — the index directly below is the current picture.
    - All six admin screens as the real admin, then one harmless change:
      restrict a spare test account, set it back, look for both in "Admin
      actions". Flags, plans and config change the live app.
-2. **Merge PR #73**, the admin class rename (item 5 above), if still open.
-3. **The rest of the private audit report**: items 7, 8, 15, 18, 19, 20 and its
+2. **The rest of the private audit report**: items 7, 8, 15, 18, 19, 20 and its
    hardening list. Do these before A4 (store release). Its payment items are
    done in code (#72), but no real payment has been made.
-4. "Dine out", "Order via agent" and the DineOut button on cards INSIDE web chat
-   may do nothing: they navigate to `/chat`, which is already open and reads
-   the URL only on mount. Read from code, not tested; older than #62.
-5. zod 3 → 4, as its own PR, with a live AI check.
+3. zod 3 → 4, as its own PR, with a live AI check.
+
+**Buttons on cards inside web chat** ("Dine out", "Order via agent", "Book a
+table") did nothing, because chat reads a hand-off only as it opens. Fixed on
+`fix/in-chat-order-buttons`: "Dine out" asks in the same thread; the two
+ordering buttons open a new Bo thread (`ChatVisit` in the chat page). Reopening
+a saved chat on web now restores its own mode, as mobile did. Tested in a
+browser with a stand-in account and stubbed replies, not with the real Bo.
 
 ### What changed in #65 to #72
 
@@ -250,8 +253,7 @@ admin and account APIs return 401. What the release did NOT turn on: checkout
 **C. Built, never proven for real**
 11. **Admin console with a real admin** — verified only via a temporary bypass +
    mocked API responses (both themes, 375px). The w12i "isn't an admin" card has
-   not been rendered at all. A2 is done, so it can be checked now; an ad blocker
-   blanks it until the class rename ships ("Since Bo shipped"). → "Phase 4 — WF12".
+   not been rendered at all. A2 is done, so it can be checked now. → "Phase 4 — WF12".
 12. **A real account deletion** — never run end-to-end (guards, abort path and
    UI were verified without deleting anything). Do it once on a throwaway
    account, ideally with a Stripe test subscription. → "Phase 2 — WF11".

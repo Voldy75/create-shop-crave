@@ -20,6 +20,10 @@ import type { RecipeData, Ingredient, ShoppingLink } from "@/lib/types";
 
 interface RecipeViewProps {
     data: RecipeData;
+    /** Ask Bo in the chat this card is in. Without it, "Dine out" opens chat. */
+    onAsk?: (text: string) => void;
+    /** Bo is still answering, so a new question has to wait. */
+    busy?: boolean;
 }
 
 // Render a string with **bold** markdown as JSX. Keeps everything else as plain text.
@@ -72,7 +76,7 @@ function difficultyLabel(steps: number): string {
     return "Pro";
 }
 
-export function RecipeView({ data }: RecipeViewProps) {
+export function RecipeView({ data, onAsk, busy }: RecipeViewProps) {
     const router = useRouter();
     const partners = usePartners();
     const stores = STORE_OPTIONS.filter((st) => groceryOffered(partners, st.id));
@@ -196,10 +200,12 @@ export function RecipeView({ data }: RecipeViewProps) {
                             to a button that jumps to an empty dine-out screen. */}
                         <button
                             className="pill-secondary"
-                            style={{ flex: "1 1 160px", padding: "0 18px" }}
+                            style={{ flex: "1 1 160px", padding: "0 18px", opacity: busy ? 0.5 : 1 }}
+                            disabled={busy}
                             onClick={() => {
                                 const prompt = `I'd rather eat out than cook ${data.name}. Where near me serves something close?`;
-                                router.push(startChatHandoff("/chat", prompt));
+                                if (onAsk) onAsk(prompt);
+                                else router.push(startChatHandoff("/chat", prompt));
                             }}
                             aria-label={`Find places serving something like ${data.name}`}
                         >
