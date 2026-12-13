@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth-guard";
 import type { PushSubscriptionJSON } from "@/lib/types";
 
@@ -27,6 +27,18 @@ export async function POST(req: Request) {
   const guard = await requireUser();
   if (guard instanceof Response) return guard;
   const { user } = guard;
+
+  // This device now belongs to this user: stop sending it anyone else's.
+  const service = await createServiceClient();
+  const { error: releaseError } = await service
+    .from("notification_subscriptions")
+    .update({ web_push_enabled: false, web_push_subscription: null, updated_at: new Date().toISOString() })
+    .eq("web_push_subscription->>endpoint", body.subscription.endpoint)
+    .neq("user_id", user.id);
+  if (releaseError) {
+    console.error("push/subscribe: release:", releaseError.message);
+    return Response.json({ error: "persist_failed" }, { status: 500 });
+  }
 
   const supabase = await createClient();
   const { error } = await supabase

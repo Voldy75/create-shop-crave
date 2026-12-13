@@ -69,7 +69,17 @@ HISTORICAL — the index directly below is the current picture.
      signing in clears it before any sync.
    - Signing in on an empty device restores diet, allergies and tastes from Bo's
      saved profile. Without that consent, the user must set them again.
-   Two Bo follow-ups, on `fix/bo-single-use-approval` (test: `npx vitest run lib/bo`):
+   Signing out now also stops this device's notifications, on
+   `fix/sign-out-push` (test: `npx vitest run lib/push-client`):
+   - `releaseDevicePush` clears the account's row only where it names this
+     device, and unsubscribes the browser or phone. It also runs when a
+     different account signs in without a sign-out.
+   - Registering a device removes it from every other account's row.
+   - The phone registers for push only while someone is signed in, so the
+     permission prompt now comes after sign-in, not at first launch.
+   - After signing back in, web push is off until turned on again in Settings.
+   - **Not verified live:** a real push on a browser or a phone.
+   Two Bo follow-ups, PR #70, live 2026-12-13 (test: `npx vitest run lib/bo`):
    - An approval works once: `claimApproval` stamps `usedAt` on the request's
      event just before Swiggy is called. No schema change. A failed call uses it
      up too, so Bo has to ask again.
@@ -396,7 +406,7 @@ redeploy:
 ```sql
 update public.user_profiles
    set role = 'admin'
- where id = (select id from auth.users where email = 'you@example.com');
+ where user_id = (select id from auth.users where email = 'you@example.com');
 ```
 
 (You must have signed in once so the profile row exists; run it as service

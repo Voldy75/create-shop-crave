@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth-guard";
 
 export const maxDuration = 10;
@@ -29,6 +29,18 @@ export async function POST(req: Request) {
   const guard = await requireUser();
   if (guard instanceof Response) return guard;
   const { user } = guard;
+
+  // This device now belongs to this user: stop sending it anyone else's.
+  const service = await createServiceClient();
+  const { error: releaseError } = await service
+    .from("notification_subscriptions")
+    .update({ native_push_enabled: false, native_push_token: null, updated_at: new Date().toISOString() })
+    .eq("native_push_token", body.token)
+    .neq("user_id", user.id);
+  if (releaseError) {
+    console.error("native/register: release:", releaseError.message);
+    return Response.json({ error: "persist_failed" }, { status: 500 });
+  }
 
   const supabase = await createClient();
   const { error } = await supabase

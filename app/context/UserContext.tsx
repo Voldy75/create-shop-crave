@@ -4,7 +4,8 @@ import React, { createContext, useContext, useState, useEffect } from "react";
 import type { User, Session } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { nativePlatform } from "@/lib/native-bridge";
-import { DEVICE_OWNER_KEY, claimDevice, clearLocalAccountData, signOutWarning } from "@/lib/account-client";
+import { DEVICE_OWNER_KEY, claimDevice, clearLocalAccountData, heldByAnother, signOutWarning } from "@/lib/account-client";
+import { releaseDevicePush } from "@/lib/push-client";
 import { queueBoProfileSync, resetBoConsent, restoreDeviceProfile } from "@/lib/bo/consent-client";
 import {
   mergeLogs,
@@ -91,6 +92,9 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const syncTracker = async (userId: string) => {
       if (lastSyncedUserId === userId) return; // already synced this session
       lastSyncedUserId = userId;
+      // Still set up for another account's notifications. Before claimDevice, so
+      // its wipe and the reload stay back to back.
+      if (heldByAnother(userId)) await releaseDevicePush(userId, 1000);
       if (claimDevice(userId)) {
         window.location.reload(); // this page already read the previous account's data
         return;
@@ -205,6 +209,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
       : true;
     const warning = signOutWarning(saved);
     if (warning && !window.confirm(warning)) return false;
+    if (user) await releaseDevicePush(user.id); // needs the session, so before it ends
     const { error } = await supabase.auth.signOut().catch((error: unknown) => ({ error }));
     if (error) {
       window.alert("Couldn’t sign you out. Check your connection and try again.");

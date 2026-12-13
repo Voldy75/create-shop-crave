@@ -2,15 +2,18 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { useUser } from "@/app/context/UserContext";
 import { isNative, initDeepLinks, registerNativePush } from "@/lib/native-bridge";
 
 /**
  * Mounted once in the /m shell. On the Capacitor native runtime it wires
- * deep-link returns (OAuth bounces) into client navigation and registers the
- * device for push. No-op in the browser PWA — every call feature-detects first.
+ * deep-link returns (OAuth bounces) into client navigation and, once someone is
+ * signed in, registers the device for push. No-op in the browser PWA — every
+ * call feature-detects first.
  */
 export default function NativeInit() {
   const router = useRouter();
+  const userId = useUser().user?.id;
 
   useEffect(() => {
     if (!isNative()) return;
@@ -22,14 +25,17 @@ export default function NativeInit() {
       else cleanup = fn;
     });
 
-    // Best-effort push registration; the token is persisted server-side.
-    void registerNativePush();
-
     return () => {
       cancelled = true;
       cleanup();
     };
   }, [router]);
+
+  // Best-effort. Never while signed out: on iOS that would switch the previous
+  // account's token back on after sign-out switched it off.
+  useEffect(() => {
+    if (userId) void registerNativePush();
+  }, [userId]);
 
   return null;
 }

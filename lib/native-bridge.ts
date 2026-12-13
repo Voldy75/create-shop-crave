@@ -84,6 +84,9 @@ export async function shareContent(opts: { title?: string; text?: string; url?: 
   }
 }
 
+/** This phone's push token, once registered, so sign-out can name it. */
+let deviceToken: string | null = null;
+
 /**
  * Register for native push (APNs/FCM) and hand the token to the server so the
  * daily-nudge cron can target it. Web returns null (web-push path handles
@@ -122,6 +125,7 @@ export async function registerNativePush(): Promise<string | null> {
       setTimeout(() => done(null), 15000);
     });
     if (!token) return null;
+    deviceToken = token;
 
     await fetch("/api/notifications/native/register", {
       method: "POST",
@@ -132,6 +136,17 @@ export async function registerNativePush(): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/** Undo registerNativePush: the OS stops delivery, `forget` drops the token from the account. */
+export async function unregisterNativePush(forget: (token: string) => Promise<void>): Promise<void> {
+  if (!isNative()) return;
+  const token = deviceToken;
+  deviceToken = null;
+  await Promise.allSettled([
+    token ? forget(token) : undefined,
+    import("@capacitor/push-notifications").then(({ PushNotifications }) => PushNotifications.unregister()),
+  ]);
 }
 
 /**
