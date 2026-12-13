@@ -1,5 +1,28 @@
 import { convertToModelMessages, type ModelMessage, type UIMessage } from "ai";
 
+/** Ceiling for one reply on our key. Far above a normal recipe, thinking included. */
+export const MAX_OUTPUT_TOKENS = 32_000;
+const MAX_MESSAGES = 60;
+const MAX_CHARS = 200_000;
+
+/** What a chat turn is made of. Files and file links are not: nothing in the app sends them here. */
+export function isTextOrTool(p: { type?: unknown } | null | undefined): boolean {
+  const t = p?.type;
+  return typeof t === "string" && (t === "text" || t === "reasoning" || t === "step-start" || t === "dynamic-tool" || t.startsWith("tool-"));
+}
+
+/** The newest turns that fit in `maxChars` together; none if the last alone does not. */
+export function newestWithin<T>(turns: T[], maxChars: number): T[] {
+  let from = turns.length;
+  let used = 0;
+  while (from > 0) {
+    used += JSON.stringify(turns[from - 1]).length;
+    if (used > maxChars) break;
+    from -= 1;
+  }
+  return turns.slice(from);
+}
+
 /**
  * Chat request messages → model messages, for the AI SDK 7 routes.
  *
@@ -15,13 +38,13 @@ export async function toModelMessages(raw: unknown): Promise<ModelMessage[]> {
       !!m && typeof m === "object" && ((m as { role?: unknown }).role === "user" || (m as { role?: unknown }).role === "assistant")
   );
 
-  const ui: Array<Omit<UIMessage, "id">> = turns.map((m) => {
-    if (Array.isArray(m.parts)) return { role: m.role, parts: m.parts as UIMessage["parts"] };
+  const ui: Array<Omit<UIMessage, "id">> = newestWithin(turns.slice(-MAX_MESSAGES), MAX_CHARS).map((m) => {
+    if (Array.isArray(m.parts)) return { role: m.role, parts: (m.parts as UIMessage["parts"]).filter(isTextOrTool) };
     const text = typeof m.content === "string" ? m.content : "";
     return { role: m.role, parts: [{ type: "text", text }] };
   });
 
-  return convertToModelMessages(ui, { ignoreIncompleteToolCalls: true });
+  return convertToModelMessages(ui.filter((m) => m.parts.length > 0), { ignoreIncompleteToolCalls: true });
 }
 
 /** Plain text of a UIMessage (its text parts joined), for screens that render text. */

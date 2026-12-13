@@ -36,7 +36,14 @@ export async function POST(req: Request) {
     return Response.json({ error: "confirmation_required" }, { status: 400 });
   }
 
-  const pass = await getPassStatus(user.id);
+  let pass;
+  try {
+    pass = await getPassStatus(user.id);
+  } catch (e) {
+    // Unknown is not "no subscription": stop before anything is deleted.
+    console.error("account delete:", e instanceof Error ? e.message : e);
+    return Response.json({ error: "billing_unknown" }, { status: 503 });
+  }
   if (pass && body.acknowledgePass !== true) {
     return Response.json(
       { error: "pass_active", pass: { provider: pass.provider, recurring: pass.recurring, daysLeft: pass.daysLeft } },

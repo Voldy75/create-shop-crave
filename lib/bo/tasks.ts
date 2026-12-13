@@ -6,7 +6,7 @@
  * dinner, 2 people") becomes one agent_tasks row and is counted once, at
  * creation, however many model calls and turns it takes. A task is then
  * bounded by step caps instead — per turn (handed to the SDK's stopWhen) and
- * per task (agent_task_record_steps) — so one task cannot run up unbounded
+ * per task (reserveTaskSteps) — so one task cannot run up unbounded
  * model cost.
  *
  * WHERE THE NUMBERS COME FROM:
@@ -194,31 +194,58 @@ export async function updateTask(
   if (fields.status) await addTaskEvent(userId, taskId, "status", { summary: fields.status });
 }
 
-/**
- * Record a turn's spend. Returns whether the task has now reached its cap, so
- * the caller can stop starting new turns. A task id that is not the user's
- * reports overCap: true — it can never be charged or continued.
- */
-export async function recordTaskSteps(
+/** Change a task's counters only if nobody else did since they were read, so
+ *  turns running at the same time cannot overwrite each other. */
+async function changeSteps(
   userId: string,
   taskId: string,
-  steps: number,
-  toolCalls: number,
-  maxStepsPerTask: number
-): Promise<{ steps: number; overCap: boolean }> {
+  change: (now: { steps: number; toolCalls: number }) => Record<string, unknown> | null
+): Promise<boolean> {
   const sb = await createServiceClient();
-  const { data, error } = await sb.rpc("agent_task_record_steps", {
-    p_task_id: taskId,
-    p_user_id: userId,
-    p_steps: steps,
-    p_tool_calls: toolCalls,
-    p_max_steps: maxStepsPerTask,
-  });
-  if (error) {
-    console.error(`bo[${logId(userId)}] record steps failed:`, error.message);
-    return { steps: 0, overCap: true }; // fail closed
+  for (let tries = 0; tries < 8; tries++) {
+    const task = await getTask(userId, taskId);
+    const fields = task && change({ steps: task.steps, toolCalls: task.tool_calls });
+    if (!task || !fields) return false;
+    const { data, error } = await sb
+      .from("agent_tasks")
+      .update(fields)
+      .eq("id", taskId)
+      .eq("user_id", userId)
+      .eq("steps", task.steps)
+      .eq("tool_calls", task.tool_calls)
+      .select("id");
+    if (error) throw new Error(`task steps update failed: ${error.message}`);
+    if ((data ?? []).length === 1) return true;
   }
-  return { steps: (data?.steps as number) ?? 0, overCap: data?.over_cap !== false };
+  throw new Error("task steps update failed: too many turns at once");
+}
+
+/**
+ * Take up to `want` steps from the task's allowance BEFORE the model runs.
+ * Returns how many this turn may use; 0 = the cap is reached (or the task is
+ * not the user's). Steps of a turn that never settles stay spent.
+ * Leaves updated_at alone: the payment watcher's lease is keyed on it.
+ */
+export async function reserveTaskSteps(userId: string, taskId: string, want: number, maxStepsPerTask: number): Promise<number> {
+  let granted = 0;
+  const ok = await changeSteps(userId, taskId, ({ steps }) => {
+    granted = Math.min(want, maxStepsPerTask - steps);
+    return granted > 0 ? { steps: steps + granted } : null;
+  });
+  return ok ? granted : 0;
+}
+
+/** Give back the reserved steps a turn did not use, and count its tool calls. */
+export async function settleTaskSteps(userId: string, taskId: string, unused: number, toolCalls: number): Promise<void> {
+  try {
+    await changeSteps(userId, taskId, (now) => ({
+      steps: Math.max(0, now.steps - Math.max(0, unused)),
+      tool_calls: now.toolCalls + toolCalls,
+      updated_at: new Date().toISOString(),
+    }));
+  } catch (e) {
+    console.error(`bo[${logId(userId)}] settle steps failed:`, e instanceof Error ? e.message : e);
+  }
 }
 
 const SUMMARY_MAX = 500;

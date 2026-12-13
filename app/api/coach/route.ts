@@ -45,6 +45,9 @@ export async function POST(req: Request) {
   if (!Array.isArray(body.logs)) {
     return Response.json({ error: "missing_logs" }, { status: 400 });
   }
+  if (JSON.stringify(body).length > 200_000) {
+    return Response.json({ error: "too_long", message: "That's too much text for one request. Please shorten it." }, { status: 413 });
+  }
 
   try {
     const guard = await requireUser();

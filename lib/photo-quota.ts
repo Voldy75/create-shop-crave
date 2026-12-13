@@ -15,16 +15,8 @@ interface PhotoUsageResult {
  * Separate bucket from the chat rate-limit so heavy chat users still get photo
  * capacity.
  *
- * The limit is now resolved per user rather than compiled in, but the FAILURE
- * SEMANTICS ARE UNCHANGED AND DELIBERATELY ASYMMETRIC versus the chat bucket:
- *
- *   - PGRST202 (function missing) -> fail CLOSED, so a missing migration cannot
- *     silently grant unlimited free photo analyses.
- *   - any other error            -> fail OPEN, matching checkAndIncrementUsage.
- *
- * Harmonizing these two behaviours is a real question, but doing it in the same
- * change as the DB-driven limits would make any resulting regression
- * unbisectable. It is deferred behind app_config['limits.fail_mode'].
+ * The limit is resolved per user rather than compiled in. Throws when usage
+ * cannot be counted, like checkAndIncrementUsage.
  *
  * @param limits pass a pre-resolved result to avoid resolving twice in one request
  */
@@ -51,21 +43,8 @@ export async function checkAndIncrementPhotoUsage(
   });
 
   if (error) {
-    // PGRST202 = function not found. If the migration hasn't been run, fail
-    // closed so we don't grant unlimited free photo analyses until someone
-    // notices.
-    if (error.code === "PGRST202") {
-      console.error("Photo quota RPC missing — run scripts/sql/photo-usage.sql:", error.message);
-      return { allowed: false, count: 0, remaining: 0, limit };
-    }
-    // Transient infrastructure errors — fail open to avoid blocking users.
-    console.error("Photo quota check error:", error.message);
-    return {
-      allowed: true,
-      count: 0,
-      remaining: limit === null ? null : limit,
-      limit,
-    };
+    console.error("Photo quota check error (PGRST202 = run scripts/sql/photo-usage.sql):", error.code, error.message);
+    throw new Error("Couldn't check your daily photo limit just now. Try again in a moment.");
   }
 
   const count = data?.count ?? 0;

@@ -1,8 +1,8 @@
 import { getServerPartners } from "@/lib/feature-flags-server";
 import Razorpay from "razorpay";
 import { requireUser } from "@/lib/auth-guard";
-
-const PRO_AMOUNT_INR = 74900; // ₹749 in paise
+import { getPassStatus } from "@/lib/account";
+import { PRO_AMOUNT_INR } from "@/lib/subscription";
 
 export async function POST() {
   const guard = await requireUser();
@@ -20,11 +20,17 @@ export async function POST() {
     return Response.json({ error: "Razorpay not configured" }, { status: 500 });
   }
 
+  // A Stripe subscription renews by itself: a pass on top would charge twice.
+  const pass = await getPassStatus(user.id).catch(() => undefined);
+  if (pass === undefined) return Response.json({ error: "Couldn't check your plan just now. Try again in a moment." }, { status: 503 });
+  if (pass?.recurring) return Response.json({ error: "You already have meshi+" }, { status: 409 });
+
   const razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret });
 
   const order = await razorpay.orders.create({
     amount: PRO_AMOUNT_INR,
     currency: "INR",
+    payment_capture: true,
     notes: { user_id: user.id, email: user.email ?? "" },
   });
 

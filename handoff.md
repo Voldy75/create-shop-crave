@@ -79,6 +79,18 @@ HISTORICAL — the index directly below is the current picture.
    - The payment watcher now really retries a failed connection; its own lease
      used to stop it after one try.
    - **Not verified live:** either one with a real order.
+   Payments, account deletion and AI limits, on `fix/security-hardening` (test:
+   `npx vitest run lib/billing-server.test.ts lib/ai-limits.test.ts`). No schema change:
+   - Pro access follows what Razorpay and Stripe report. When creating the Stripe
+     webhook, enable exactly `checkout.session.completed`,
+     `customer.subscription.updated` and `customer.subscription.deleted`.
+   - Refunding in Razorpay or Stripe does not end a pass already given: cancel
+     the Stripe subscription, or set the `pro_subscriptions` row to `cancelled`.
+   - Bo reserves a turn's steps before the model runs (`reserveTaskSteps`) and
+     returns the unused ones. `agent_task_record_steps` in SQL is now unused.
+   - When an account or its usage cannot be read, AI and ordering ask the user
+     to try again. Everything else keeps working.
+   - **Not verified live:** any real payment, and Bo's Stop button on Vercel.
 4. "Dine out", "Order via agent" and the DineOut button on cards INSIDE web chat
    may do nothing: they navigate to `/chat`, which is already open and reads
    the URL only on mount. Read from code, not tested; older than #62.

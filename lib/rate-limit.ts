@@ -23,8 +23,8 @@ function remainingFor(limit: number | null, count: number): number | null {
  * where a paying customer was still capped at 2 requests/day: isProUser was
  * only ever consulted by /api/subscribe/status, never by a metered route.
  *
- * Failure behaviour is UNCHANGED: fail open, so an infrastructure hiccup does
- * not block users. resolveLimits() has its own fallback to lib/constants.ts, so
+ * Throws when usage cannot be counted: the routes turn that into "try again",
+ * never into an uncounted AI call on our key. resolveLimits() has its own fallback to lib/constants.ts, so
  * a config outage degrades to the old hardcoded limit rather than to unlimited.
  *
  * @param limits pass a pre-resolved result to avoid resolving twice in one request
@@ -54,8 +54,7 @@ export async function checkAndIncrementUsage(
 
   if (error) {
     console.error("Rate limit check error:", error.message);
-    // Fail open — don't block users during infrastructure hiccups.
-    return { allowed: true, count: 0, remaining: remainingFor(limit, 0), limit };
+    throw new Error("Couldn't check your daily limit just now. Try again in a moment.");
   }
 
   const count = data?.count ?? 0;

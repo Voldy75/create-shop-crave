@@ -49,6 +49,14 @@ export async function POST(req: Request) {
   if (body.kind === "dish" && (!body.name || !body.name.trim())) {
     return Response.json({ error: "missing_name" }, { status: 400 });
   }
+  // Text only here: the photo is checked on its own below.
+  if (JSON.stringify({ ...body, imageBase64: undefined }).length > 4_000) {
+    return Response.json({ error: "too_long", message: "That's too much text for one request. Please shorten it." }, { status: 413 });
+  }
+  // Image data, never a link for the model provider to open.
+  if (body.kind === "photo" && !/^[A-Za-z0-9+/]+={0,2}$/.test(stripDataUrl(body.imageBase64))) {
+    return Response.json({ error: "invalid_image", message: "That photo couldn't be read. Try another one." }, { status: 400 });
+  }
 
   try {
     const guard = await requireUser();

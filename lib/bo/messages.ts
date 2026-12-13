@@ -8,13 +8,17 @@
  *   - an approval the user ANSWERED is kept, wherever it is;
  *   - an approval left unanswered in an earlier turn (the user typed
  *     something else instead of tapping) is dropped — it can no longer run;
- *   - half-streamed tool inputs are dropped.
+ *   - half-streamed tool inputs are dropped;
+ *   - files and links to files are dropped, and so are the oldest turns of a
+ *     thread that is too long.
  * The SDK then verifies each kept approval's signature before running it.
  */
 
 import { convertToModelMessages, type ModelMessage, type UIMessage } from "ai";
+import { isTextOrTool, newestWithin } from "@/lib/ai-messages";
 
 const MAX_MESSAGES = 60;
+const MAX_CHARS = 600_000;
 const DROP_STATES = new Set(["input-streaming", "input-available"]);
 
 type Part = UIMessage["parts"][number] & { state?: string };
@@ -70,7 +74,7 @@ export function lastToolName(raw: unknown): string | null {
 
 export async function boModelMessages(raw: unknown): Promise<ModelMessage[]> {
   if (!Array.isArray(raw)) return [];
-  const turns = raw
+  const all = raw
     .filter(
       (m): m is { role: "user" | "assistant"; parts: Part[] } =>
         !!m &&
@@ -79,10 +83,12 @@ export async function boModelMessages(raw: unknown): Promise<ModelMessage[]> {
         Array.isArray((m as { parts?: unknown }).parts)
     )
     .slice(-MAX_MESSAGES);
+  const turns = newestWithin(all, MAX_CHARS);
 
   const ui: Array<Omit<UIMessage, "id">> = turns.map((m, i) => {
     const last = i === turns.length - 1;
     const parts = m.parts.filter((p) => {
+      if (!isTextOrTool(p)) return false;
       if (p.state && DROP_STATES.has(p.state)) return false;
       if (p.state === "approval-requested" && !last) return false;
       return true;

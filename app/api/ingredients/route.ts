@@ -82,6 +82,9 @@ export async function POST(req: Request) {
   if (body.dishes.length > 30) {
     return Response.json({ error: "too_many_dishes", message: "Max 30 dishes per request." }, { status: 400 });
   }
+  if (JSON.stringify(body).length > 20_000) {
+    return Response.json({ error: "too_long", message: "That's too much text for one request. Please shorten it." }, { status: 413 });
+  }
 
   try {
     const guard = await requireUser();
