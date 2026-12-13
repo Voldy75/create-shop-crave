@@ -150,6 +150,16 @@ export function clearLocalAccountData(): number {
 /** Which account this device's local data belongs to. */
 export const DEVICE_OWNER_KEY = "crave_deviceOwner";
 
+/** True when this device still holds a different account's data. */
+export function heldByAnother(userId: string): boolean {
+  try {
+    const owner = localStorage.getItem(DEVICE_OWNER_KEY);
+    return owner !== null && owner !== userId;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Tie this device's data to the signed-in user, before any of it is read or
  * uploaded. Data made before sign-in has no owner and goes to this user;
