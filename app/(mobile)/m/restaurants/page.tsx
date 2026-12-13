@@ -3,12 +3,13 @@
 import { useRouter } from "next/navigation";
 import { startChatHandoff } from "@/lib/chat-handoff";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Search, MapPin as PinIcon, Navigation, Car, Footprints, ExternalLink } from "lucide-react";
+import { ArrowLeft, Heart, List, MapPin as PinIcon, Navigation, Car, Footprints, ExternalLink } from "lucide-react";
 import { getActiveRestaurants } from "@/lib/mobile-handoff";
 import { foodImage } from "@/lib/food-images";
 import RestaurantMap, { type MapPin } from "@/components/mobile/RestaurantMap";
 import { CarrotRating } from "@/components/mobile/CarrotRating";
-import { Carrot } from "@/components/mascots";
+import { Sheet } from "@/components/mobile/Sheet";
+import { BoBowl, Carrot } from "@/components/mascots";
 import { useUser } from "@/app/context/UserContext";
 import { usePartners } from "@/lib/feature-flags";
 import {
@@ -19,7 +20,9 @@ import {
   buildZomatoOrderLink,
   buildDineoutLink,
 } from "@/lib/deeplinks";
-import type { RestaurantSuggestion } from "@/lib/types";
+import { getFavorites, removeFavorite, saveFavorite, type FavoriteItem } from "@/lib/storage";
+import { RESTAURANT_SORTS, formatDistance, haversineKm, ratingNumber, sortRestaurants, type RestaurantSort } from "@/lib/restaurants";
+import type { Restaurant, RestaurantSuggestion } from "@/lib/types";
 
 /**
  * meshi Restaurants — built to the Flow 2 "Restaurants" artboard.
@@ -32,41 +35,19 @@ import type { RestaurantSuggestion } from "@/lib/types";
  * The artboard's illustrated map is its stand-in for live tiles; we keep the
  * real map, restyled to the meshi palette. See components/mobile/RestaurantMap.
  *
+ * The artboard's "Open now" chip is left out: nothing tells us opening hours.
+ * The list button reaches every match, including places with no map position.
+ *
  * Deeplinks: Directions, Uber, Ola, Swiggy, Zomato. The "Go there" mode is
  * artboard 7h (dine-in) folded into this card rather than given its own
  * route — 7h's header, rating row and distance badge are all already here,
  * and a second screen would have duplicated the selection state.
  */
 
-const SAMPLE: RestaurantSuggestion = {
-  query: "butter chicken",
-  reason: "Top butter chicken near you",
-  dishName: "Butter Chicken",
-  restaurants: [
-    { name: "Bukhara", rating: "4.7", priceRange: "₹₹₹", area: "1.2 km", cuisine: "North Indian", lat: 28.6, lng: 77.2, zomatoUrl: "", swiggyUrl: "" },
-    { name: "Punjab Grill", rating: "4.5", priceRange: "₹₹", area: "2.0 km", cuisine: "North Indian", lat: 28.61, lng: 77.21, zomatoUrl: "", swiggyUrl: "" },
-    { name: "Made in Punjab", rating: "4.4", priceRange: "₹₹", area: "2.4 km", cuisine: "North Indian", lat: 28.62, lng: 77.19, zomatoUrl: "", swiggyUrl: "" },
-  ],
-};
-
-const FILTERS = ["Open now", "Under ₹₹", "4+"] as const;
-
-/** "4.6" → 5 carrots-worth of fill, rounded to the nearest whole carrot. */
-function carrotsFor(rating: string | undefined): number {
-  const n = Number(rating);
-  return Number.isFinite(n) ? Math.max(0, Math.min(5, Math.round(n))) : 4;
-}
-
-/** Great-circle km between two points. */
-function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
-  const R = 6371;
-  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
-  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
-  const s =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(s));
-}
+const FILTERS = [
+  { label: "Up to ₹₹", keep: (r: Restaurant) => r.priceRange.length > 0 && r.priceRange.length <= 2 },
+  { label: "4+", keep: (r: Restaurant) => ratingNumber(r.rating) >= 4 },
+];
 
 /**
  * Rough drive/walk minutes from straight-line distance.
@@ -95,16 +76,39 @@ export default function MobileRestaurants() {
   const partners = usePartners();
   const [sugg, setSugg] = useState<RestaurantSuggestion | null>(null);
   const [active, setActive] = useState(1);
-  const [filters, setFilters] = useState<string[]>(["Open now"]);
+  const [filters, setFilters] = useState<string[]>([]);
+  const [sort, setSort] = useState<RestaurantSort>("rank");
+  const [listOpen, setListOpen] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  const [saved, setSaved] = useState<FavoriteItem[]>([]);
   const [mode, setMode] = useState<"go" | "order">("go");
 
   useEffect(() => {
-    setSugg(getActiveRestaurants() ?? SAMPLE);
+    // Browser storage, read after mount: it cannot run on the server.
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setSugg(getActiveRestaurants());
+    setSaved(getFavorites().filter((f) => f.type === "restaurant"));
+    setHydrated(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
-  if (!sugg) return <div style={{ minHeight: "100dvh", background: "var(--m-cream)" }} />;
+  if (!hydrated) return <div style={{ minHeight: "100dvh", background: "var(--m-cream)" }} />;
 
-  const list = (sugg.restaurants ?? []).slice(0, 5);
+  if (!sugg?.restaurants?.length) {
+    return (
+      <div className="vstack" style={{ minHeight: "100dvh", background: "var(--m-cream)", alignItems: "center", justifyContent: "center", gap: 14, padding: 24, textAlign: "center" }}>
+        <BoBowl width={72} height={72} />
+        <span className="t-h1">No places to show yet</span>
+        <span className="t-body-soft" style={{ maxWidth: 270 }}>Ask Bo for somewhere to eat and his matches open here on the map.</span>
+        <button className="pill-primary" style={{ padding: "0 22px" }} onClick={() => router.push(startChatHandoff("/m/chat", "Find good places to eat near me"))}>Ask Bo</button>
+        <button className="pill-secondary" style={{ padding: "0 22px" }} onClick={() => router.back()}>Back</button>
+      </div>
+    );
+  }
+
+  const list = sortRestaurants(sugg.restaurants, sort, location).filter((r) =>
+    FILTERS.every((f) => !filters.includes(f.label) || f.keep(r)),
+  );
   const pins: MapPin[] = list
     .map((r, i) =>
       typeof r.lat === "number" && typeof r.lng === "number"
@@ -134,13 +138,24 @@ export default function MobileRestaurants() {
   // distance to derive, and a guess here would be worse than no chip.
   const travel =
     hasCoords && location
-      ? travelEstimate(distanceKm(location, { lat: selected.lat!, lng: selected.lng! }))
+      ? travelEstimate(haversineKm(location, { lat: selected.lat!, lng: selected.lng! }))
       : null;
   const swiggyHref = selected?.swiggyUrl || buildSwiggyOrderLink(dish, location?.lat, location?.lng);
   const zomatoHref = selected?.zomatoUrl || buildZomatoOrderLink(dish, selected?.area);
 
-  const toggleFilter = (f: string) =>
+  // The order changes under the numbered pins, so go back to the first one.
+  const toggleFilter = (f: string) => {
     setFilters((cur) => (cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f]));
+    setActive(1);
+  };
+  const changeSort = (s: RestaurantSort) => { setSort(s); setActive(1); };
+
+  const favorite = saved.find((f) => f.data.name === selected?.name);
+  const toggleSaved = () => {
+    if (favorite) removeFavorite(favorite.id);
+    else saveFavorite("restaurant", selected);
+    setSaved(getFavorites().filter((f) => f.type === "restaurant"));
+  };
 
   return (
     <div style={{ minHeight: "100dvh", background: "var(--m-cream)", position: "relative", overflow: "hidden" }}>
@@ -159,31 +174,47 @@ export default function MobileRestaurants() {
           <button className="icon-btn" onClick={() => router.back()} aria-label="Back">
             <ArrowLeft width={20} height={20} />
           </button>
-          <div className="input grow" style={{ height: 44, boxShadow: "var(--m-shadow)", marginLeft: 10 }}>
-            <Search width={18} height={18} style={{ color: "var(--m-ink-soft)" }} />
+          <button className="input grow" onClick={() => setListOpen(true)} aria-label={`Show the list, ${list.length} places`} style={{ height: 44, boxShadow: "var(--m-shadow)", marginLeft: 10, border: "none", textAlign: "left", minWidth: 0 }}>
+            <List width={18} height={18} style={{ color: "var(--m-ink-soft)", flex: "none" }} />
             <span
               className="grow"
               style={{ color: "var(--m-ink)", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
             >
-              {dish} near me
+              {dish === selected?.name ? dish : `${dish} near me`}
             </span>
-          </div>
+            <span className="t-cap" style={{ flex: "none" }}>{list.length}</span>
+          </button>
         </div>
 
-        <div className="hstack" style={{ gap: 8 }}>
-          {FILTERS.map((f) => (
-            <button
-              key={f}
-              className={`chip ${filters.includes(f) ? "chip-active" : ""}`}
-              onClick={() => toggleFilter(f)}
-              aria-pressed={filters.includes(f)}
-            >
-              {f}
-              {f === "4+" && <Carrot width={15} height={15} />}
-            </button>
-          ))}
-        </div>
+        {sugg.restaurants.length > 1 && (
+          <div className="hstack hscroll" style={{ gap: 8 }}>
+            {FILTERS.map(({ label }) => (
+              <button
+                key={label}
+                className={`chip ${filters.includes(label) ? "chip-active" : ""}`}
+                style={{ flex: "none" }}
+                onClick={() => toggleFilter(label)}
+                aria-pressed={filters.includes(label)}
+              >
+                {label}
+                {label === "4+" && <Carrot width={15} height={15} />}
+              </button>
+            ))}
+            {RESTAURANT_SORTS.filter((s) => !s.needsLocation || location).map((s) => (
+              <button key={s.key} className={`chip ${sort === s.key ? "chip-active" : ""}`} style={{ flex: "none" }} onClick={() => changeSort(s.key)} aria-pressed={sort === s.key}>
+                {s.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
+
+      {!selected && (
+        <div className="card vstack" role="status" style={{ position: "absolute", bottom: 24, left: 16, right: 16, zIndex: 3, padding: 16, gap: 10 }}>
+          <span className="t-h2">None of the {sugg.restaurants.length} places fit those filters</span>
+          <button className="pill-secondary pill-sm" onClick={() => setFilters([])}>Clear filters</button>
+        </div>
+      )}
 
       {/* Selected spot — one card, per the artboard */}
       {selected && (
@@ -214,11 +245,26 @@ export default function MobileRestaurants() {
                   {selected.name}
                 </span>
                 <div className="hstack" style={{ gap: 6 }}>
-                  <CarrotRating value={carrotsFor(selected.rating)} size={15} />
-                  <span className="t-cap" style={{ color: "var(--m-ink)" }}>{selected.rating}</span>
+                  {ratingNumber(selected.rating) > 0 ? (
+                    <>
+                      <CarrotRating value={Math.round(ratingNumber(selected.rating))} size={15} />
+                      <span className="t-cap" style={{ color: "var(--m-ink)" }}>{selected.rating}</span>
+                    </>
+                  ) : (
+                    <span className="t-cap">No rating</span>
+                  )}
                 </div>
               </div>
 
+              <button
+                onClick={toggleSaved}
+                aria-label={favorite ? `Remove ${selected.name} from saved` : `Save ${selected.name}`}
+                aria-pressed={Boolean(favorite)}
+                className="icon-btn"
+                style={{ flex: "none", boxShadow: "none", background: "none", color: favorite ? "var(--text-red)" : "var(--m-ink-soft)" }}
+              >
+                <Heart width={20} height={20} fill={favorite ? "currentColor" : "none"} />
+              </button>
               <a
                 className="pill-primary pill-sm"
                 style={{ flex: "none" }}
@@ -274,11 +320,11 @@ export default function MobileRestaurants() {
                       buildOlaDeepLink already existed and only the web tree
                       consumed it — this screen shipped Uber-only by omission,
                       not by decision. */}
-                  <a className="pill-tonal pill-sm" style={{ flex: 1 }} href={olaHref} target="_blank" rel="noopener noreferrer">
+                  <a className="pill-secondary pill-sm" style={{ flex: 1 }} href={olaHref} target="_blank" rel="noopener noreferrer">
                     <Car width={14} height={14} />
                     Ola
                   </a>
-                  <button className="pill-tonal pill-sm" style={{ flex: 1 }} onClick={() => setMode("order")}>
+                  <button className="pill-secondary pill-sm" style={{ flex: 1 }} onClick={() => setMode("order")}>
                     Order in
                   </button>
                 </>
@@ -290,7 +336,7 @@ export default function MobileRestaurants() {
                       <ExternalLink width={12} height={12} />
                     </a>
                   )}
-                  <button className="pill-tonal pill-sm" style={{ flex: 1 }} onClick={() => setMode("go")}>
+                  <button className="pill-secondary pill-sm" style={{ flex: 1 }} onClick={() => setMode("go")}>
                     <Navigation width={14} height={14} />
                     Go there
                   </button>
@@ -304,11 +350,11 @@ export default function MobileRestaurants() {
             {mode === "go" && (
               <div className="hstack" style={{ gap: 6 }}>
                 <a className="pill-secondary pill-sm" style={{ flex: 1 }} href={buildDineoutLink()} target="_blank" rel="noopener noreferrer">
-                  Find a table on Dineout
+                  Dineout tables
                   <ExternalLink width={12} height={12} />
                 </a>
                 <button
-                  className="pill-tonal pill-sm"
+                  className="pill-secondary pill-sm"
                   style={{ flex: 1 }}
                   onClick={() =>
                     router.push(
@@ -322,6 +368,28 @@ export default function MobileRestaurants() {
             )}
           </div>
         </div>
+      )}
+
+      {listOpen && (
+        <Sheet title={`${list.length} place${list.length === 1 ? "" : "s"}`} sub={sugg.reason || undefined} onClose={() => setListOpen(false)}>
+          {list.map((r, i) => (
+            <button
+              key={`${r.name}-${i}`}
+              className={`row ${i + 1 === active ? "tint-green" : ""}`}
+              style={{ width: "100%", border: "none", textAlign: "left", flex: "none" }}
+              onClick={() => { setActive(i + 1); setListOpen(false); }}
+            >
+              <span className="t-h2" style={{ width: 22, flex: "none" }}>{i + 1}</span>
+              <div className="vstack grow" style={{ gap: 1, minWidth: 0 }}>
+                <span className="t-h2 clip">{r.name}</span>
+                <span className="t-cap clip">{[r.rating, r.priceRange, r.cuisine, r.area].filter(Boolean).join(" · ")}</span>
+              </div>
+              {location && r.lat && r.lng ? (
+                <span className="t-cap" style={{ flex: "none" }}>~{formatDistance(haversineKm(location, { lat: r.lat, lng: r.lng }))}</span>
+              ) : null}
+            </button>
+          ))}
+        </Sheet>
       )}
     </div>
   );

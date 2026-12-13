@@ -9,6 +9,8 @@
  * extracted to prevent.
  */
 
+import type { Restaurant } from "./types";
+
 export type Coords = { lat: number; lng: number };
 
 export function haversineKm(a: Coords, b: Coords): number {
@@ -41,6 +43,26 @@ export function ratingNumber(rating: string | undefined): number {
   if (!rating) return 0;
   const m = rating.match(/\d+(\.\d+)?/);
   return m ? Number(m[0]) : 0;
+}
+
+export type RestaurantSort = "rank" | "distance" | "rating" | "price";
+
+export const RESTAURANT_SORTS: Array<{ key: RestaurantSort; label: string; needsLocation?: boolean }> = [
+  { key: "rank", label: "Best match" },
+  { key: "distance", label: "Nearest", needsLocation: true },
+  { key: "rating", label: "Top rated" },
+  { key: "price", label: "Price" },
+];
+
+/** A sorted copy. "rank" keeps Bo's order; places without a position sort last by distance. */
+export function sortRestaurants<T extends Restaurant>(list: T[], sort: RestaurantSort, from: Coords | null | undefined): T[] {
+  const km = (r: T) => (from && r.lat && r.lng ? haversineKm(from, { lat: r.lat, lng: r.lng }) : Infinity);
+  const sorted = [...list];
+  if (sort === "rating") sorted.sort((a, b) => ratingNumber(b.rating) - ratingNumber(a.rating));
+  if (sort === "price") sorted.sort((a, b) => (a.priceRange?.length ?? 9) - (b.priceRange?.length ?? 9));
+  // `||`: Infinity - Infinity is NaN, which is not a valid comparison.
+  if (sort === "distance" && from) sorted.sort((a, b) => km(a) - km(b) || 0);
+  return sorted;
 }
 
 /**

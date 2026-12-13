@@ -76,18 +76,10 @@ import {
   buildZomatoOrderLink,
   buildDineoutLink,
 } from "@/lib/deeplinks";
-import { restaurantImage, haversineKm, etaMinutes, formatDistance, ratingNumber } from "@/lib/restaurants";
+import { RESTAURANT_SORTS, sortRestaurants, restaurantImage, haversineKm, etaMinutes, formatDistance, type RestaurantSort } from "@/lib/restaurants";
 import type { Restaurant, RestaurantSuggestion } from "@/lib/types";
 
-type SortKey = "rank" | "distance" | "rating" | "price";
 type Mode = "list" | "map";
-
-const SORTS: Array<{ key: SortKey; label: string; needsLocation?: boolean }> = [
-  { key: "rank", label: "Best match" },
-  { key: "distance", label: "Nearest", needsLocation: true },
-  { key: "rating", label: "Top rated" },
-  { key: "price", label: "Price" },
-];
 
 export default function DineOutPage() {
   return (
@@ -103,7 +95,7 @@ function DineOutInner() {
 
   const [data, setData] = useState<RestaurantSuggestion | null>(null);
   const [hydrated, setHydrated] = useState(false);
-  const [sort, setSort] = useState<SortKey>("rank");
+  const [sort, setSort] = useState<RestaurantSort>("rank");
   const [mode, setMode] = useState<Mode>(params.get("view") === "map" ? "map" : "list");
   const [openId, setOpenId] = useState<number>(0);
 
@@ -121,19 +113,7 @@ function DineOutInner() {
     [data]
   );
 
-  const sorted = useMemo(() => {
-    const list = [...all];
-    if (sort === "rating") list.sort((a, b) => ratingNumber(b.rating) - ratingNumber(a.rating));
-    if (sort === "price") list.sort((a, b) => (a.priceRange?.length ?? 9) - (b.priceRange?.length ?? 9));
-    if (sort === "distance" && location) {
-      list.sort((a, b) => {
-        const da = a.lat && a.lng ? haversineKm(location, { lat: a.lat, lng: a.lng }) : Infinity;
-        const db = b.lat && b.lng ? haversineKm(location, { lat: b.lat, lng: b.lng }) : Infinity;
-        return da - db;
-      });
-    }
-    return list;
-  }, [all, sort, location]);
+  const sorted = useMemo(() => sortRestaurants(all, sort, location), [all, sort, location]);
 
   const pins = useMemo<MeshiMapPin[]>(
     () =>
@@ -220,7 +200,7 @@ function DineOutInner() {
 
             <div className="hstack" style={{ gap: 10, flexWrap: "wrap" }}>
               <div className="dseg" role="tablist" aria-label="Sort places">
-                {SORTS.filter((s) => !s.needsLocation || location).map((s) => (
+                {RESTAURANT_SORTS.filter((s) => !s.needsLocation || location).map((s) => (
                   <button
                     key={s.key}
                     role="tab"

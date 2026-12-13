@@ -2,11 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Sparkles } from "lucide-react";
-import { getMealLogs, getMealPlan, getNutritionGoals, type WeekPlan } from "@/lib/storage";
-import { dayTotals, lastNDates, localDateKey } from "@/lib/nutrition";
+import { ArrowLeft, Plus, Sparkles } from "lucide-react";
+import { getMealLogs, getMealPlan, getNutritionGoals, saveMealPlan, type MealSlot, type WeekPlan } from "@/lib/storage";
+import { MEAL_TYPES, PLAN_DAYS, todayPlanDay } from "@/lib/meal-slots";
+import { MealSlotSheet } from "@/components/mobile/MealSlotSheet";
+import { dayTotals, lastNDates, localDateKey, parseNumeric } from "@/lib/nutrition";
 import { mascotComponentFor } from "@/lib/ingredient-mascot";
-import type { MealLog, NutritionGoals } from "@/lib/types";
+import type { MealLog, MealType, NutritionGoals } from "@/lib/types";
 
 /**
  * Week view — built to the Flow 6 artboard (1k).
@@ -16,23 +18,20 @@ import type { MealLog, NutritionGoals } from "@/lib/types";
  * That replaces the thin uniform lime bars, which said nothing about how the
  * day actually went.
  *
- * Below the chart the artboard previews Bo's diet chart. We only show real
- * rows — the plan the user has already applied (lib/storage getMealPlan). With
- * no plan saved there is nothing truthful to preview, so the CTA takes its
- * place instead of four invented days.
+ * Below the chart the artboard previews Bo's diet chart. We show the saved plan
+ * itself, one day at a time, and every meal on it can be edited.
  */
 
 const DEFAULT_GOALS: NutritionGoals = { dailyCalories: 2000, protein: 150, carbs: 225, fat: 56, goal: "maintain" };
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-/** getMealPlan is keyed by full weekday name. */
-const PLAN_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
-
 export default function WeeklyPlan() {
   const router = useRouter();
   const [logs, setLogs] = useState<MealLog[]>([]);
   const [goals, setGoals] = useState<NutritionGoals>(DEFAULT_GOALS);
   const [plan, setPlan] = useState<WeekPlan>({});
   const [hydrated, setHydrated] = useState(false);
+  const [day, setDay] = useState(todayPlanDay);
+  const [editing, setEditing] = useState<MealType | null>(null);
 
   useEffect(() => {
     setLogs(getMealLogs());
@@ -54,11 +53,17 @@ export default function WeeklyPlan() {
      same shape regardless of the goal. */
   const maxBar = Math.max(goals.dailyCalories, ...perDay.map((d) => d.cal), 1);
 
-  const planned = PLAN_DAYS.flatMap((d) => {
-    const slots = plan[d];
-    const dinner = slots?.dinner ?? slots?.lunch ?? slots?.breakfast;
-    return dinner ? [{ day: d, dish: dinner.dish }] : [];
-  });
+  const hasPlan = PLAN_DAYS.some((d) => MEAL_TYPES.some((m) => plan[d]?.[m]));
+  const onPlan = (m: MealType) => Math.round(parseNumeric(plan[day]?.[m]?.recipe?.nutritionEstimate?.calories));
+
+  const saveSlot = (meal: MealType, slot: MealSlot | undefined) => {
+    // Re-read: another screen may have saved since this one opened.
+    const current = getMealPlan();
+    const next = { ...current, [day]: { ...current[day], [meal]: slot } };
+    saveMealPlan(next);
+    setPlan(next);
+    setEditing(null);
+  };
 
   if (!hydrated) return <div style={{ minHeight: "100dvh", background: "var(--m-cream)" }} />;
 
@@ -124,47 +129,44 @@ export default function WeeklyPlan() {
         </div>
       </div>
 
-      {/* Bo's diet chart */}
-      <div className="hstack" style={{ justifyContent: "space-between" }}>
-        <span className="t-h1">Bo&rsquo;s 7-day diet chart</span>
-        <span className="chip-tag chip" style={{ background: "var(--m-tint-lav)", color: "var(--text-plum)", gap: 4 }}>
-          <Sparkles width={13} height={13} /> AI
-        </span>
+      {/* The plan itself: every meal can be added, changed or cleared. */}
+      <span className="t-h1">Your plan</span>
+      <div className="hstack" style={{ gap: 5 }}>
+        {PLAN_DAYS.map((d) => (
+          <button key={d} className={`chip ${day === d ? "chip-active" : ""}`} style={{ flex: 1, minWidth: 0, padding: 0, justifyContent: "center", fontSize: 13 }} aria-pressed={day === d} aria-label={d} onClick={() => setDay(d)}>{d.slice(0, 3)}</button>
+        ))}
       </div>
-
-      {planned.length > 0 ? (
-        <>
-          {planned.slice(0, 4).map((p, i) => {
-            const Mascot = mascotComponentFor(p.dish);
-            return (
-              <div key={p.day} className={`row ${i === 0 ? "tint-green" : ""}`} style={i === 0 ? { boxShadow: "none" } : undefined}>
-                <span className="t-micro" style={{ width: 34, flex: "none", color: i === 0 ? "var(--figure-accent)" : undefined }}>
-                  {p.day.slice(0, 3)}
-                </span>
-                <div className="vstack grow" style={{ gap: 1, minWidth: 0 }}>
-                  <span className="t-h2" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.dish}</span>
-                  <span className="t-cap">Dinner focus</span>
-                </div>
-                <Mascot width={30} height={30} style={{ flex: "none" }} />
+      {MEAL_TYPES.map((m) => {
+        const slot = plan[day]?.[m];
+        const Mascot = slot ? mascotComponentFor(slot.dish) : null;
+        const kcal = onPlan(m);
+        return (
+          <button
+            key={m}
+            className="row"
+            onClick={() => setEditing(m)}
+            aria-label={slot ? `${day} ${m}: ${slot.dish}. Change` : `Add ${day} ${m}`}
+            style={{ width: "100%", textAlign: "left", border: "none", minHeight: 60, ...(slot ? {} : { background: "transparent", boxShadow: "inset 0 0 0 1.5px var(--m-ink-faint)" }) }}
+          >
+            <span className="t-micro" style={{ width: 70, flex: "none" }}>{m}</span>
+            {slot ? (
+              <div className="vstack grow" style={{ gap: 1, minWidth: 0 }}>
+                <span className="t-h2 clip">{slot.dish}</span>
+                {kcal > 0 && <span className="t-cap">~{kcal.toLocaleString()} kcal</span>}
               </div>
-            );
-          })}
-          <div className="grow" />
-          <button className="pill-secondary" style={{ width: "100%" }} onClick={() => router.push("/m/plan/diet-chart")}>
-            Regenerate chart
+            ) : (
+              <span className="t-body-soft grow">Nothing planned</span>
+            )}
+            {Mascot ? <Mascot width={30} height={30} style={{ flex: "none" }} aria-hidden /> : <Plus width={18} height={18} style={{ color: "var(--figure-accent)", flex: "none" }} aria-hidden />}
           </button>
-        </>
-      ) : (
-        <>
-          <div className="card tint-lav" style={{ boxShadow: "none", padding: "14px 16px" }}>
-            <span className="t-body">A 7-day plan tuned to your goal and what you have actually been eating.</span>
-          </div>
-          <div className="grow" />
-          <button className="pill-primary" style={{ width: "100%" }} onClick={() => router.push("/m/plan/diet-chart")}>
-            <Sparkles width={16} height={16} /> Generate diet chart
-          </button>
-        </>
-      )}
+        );
+      })}
+
+      <button className={hasPlan ? "pill-secondary" : "pill-primary"} style={{ width: "100%", flex: "none" }} onClick={() => router.push("/m/plan/diet-chart")}>
+        <Sparkles width={16} height={16} aria-hidden /> {hasPlan ? "Make a new diet chart" : "Let Bo plan the week"}
+      </button>
+
+      {editing && <MealSlotSheet day={day} meal={editing} slot={plan[day]?.[editing]} onSave={(s) => saveSlot(editing, s)} onClose={() => setEditing(null)} />}
     </div>
   );
 }

@@ -4,9 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startChatHandoff } from "@/lib/chat-handoff";
 import { useEffect, useState } from "react";
-import { Search as SearchIcon, Mic, Bell, Flame } from "lucide-react";
+import { Search as SearchIcon, Mic, Bell, ChevronRight, Flame } from "lucide-react";
 import { useUser } from "@/app/context/UserContext";
-import { getMealLogs } from "@/lib/storage";
+import { getMealLogs, getNutritionGoals } from "@/lib/storage";
+import { buildSuggestions, type Suggestion } from "@/lib/home-suggestions";
+import { listConversations, relativeStamp, type Conversation } from "@/lib/conversation-history";
+import { RecentRuns } from "@/components/mobile/RecentRuns";
 import { loggingStreak } from "@/lib/nutrition";
 import { foodImage } from "@/lib/food-images";
 import { CarrotRating } from "@/components/mobile/CarrotRating";
@@ -37,6 +40,8 @@ const PICKS = [
   { name: "Nonna's red pizza", mins: 40, rating: 5, duo: "duo-plum", badge: "badge-brown" },
 ];
 
+const LINKS = { log: "/m/log", chat: "/m/chat" };
+
 function greeting(d: Date): string {
   const h = d.getHours();
   if (h < 12) return "Good morning";
@@ -46,7 +51,7 @@ function greeting(d: Date): string {
 
 export default function MeshiHome() {
   const router = useRouter();
-  const { userName, hydrated } = useUser();
+  const { userName, hydrated, dietaryPreferences } = useUser();
   const [hello, setHello] = useState("Hello");
   const [streak, setStreak] = useState(0);
 
@@ -54,6 +59,16 @@ export default function MeshiHome() {
     setHello(greeting(new Date()));
     setStreak(loggingStreak(getMealLogs()));
   }, []);
+
+  const [noticed, setNoticed] = useState<Suggestion[]>([]);
+  const [chats, setChats] = useState<Conversation[]>([]);
+  useEffect(() => {
+    // localStorage reads after mount: they cannot run on the server.
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setNoticed(buildSuggestions(getMealLogs(), getNutritionGoals(), dietaryPreferences, LINKS));
+    setChats(listConversations().slice(0, 3));
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [dietaryPreferences]);
 
   const firstName = hydrated && userName ? userName.split(" ")[0] : "";
 
@@ -198,6 +213,40 @@ export default function MeshiHome() {
               </button>
             ))}
           </div>
+
+          {noticed.length > 0 && (
+            <>
+              <span className="t-h1" style={{ marginTop: 4 }}>What Bo noticed</span>
+              {noticed.map((s) => (
+                <Link key={s.id} href={s.href} className="row" style={{ textDecoration: "none" }}>
+                  <div className="vstack grow" style={{ gap: 2, minWidth: 0 }}>
+                    <span className="t-h2">{s.title}</span>
+                    <span className="t-cap">{s.because}</span>
+                    <span className="t-cap" style={{ color: "var(--figure-accent)", fontWeight: 700 }}>{s.cta}</span>
+                  </div>
+                  <ChevronRight width={18} height={18} style={{ color: "var(--m-ink-soft)", flex: "none" }} aria-hidden />
+                </Link>
+              ))}
+            </>
+          )}
+
+          {chats.length > 0 && (
+            <>
+              <span className="t-h1" style={{ marginTop: 4 }}>Recent chats</span>
+              {chats.map((c) => (
+                <Link key={c.id} href={`/m/chat?c=${encodeURIComponent(c.id)}`} className="row" style={{ textDecoration: "none" }}>
+                  <div className="vstack grow" style={{ gap: 1, minWidth: 0 }}>
+                    <span className="t-h2 clip">{c.title}</span>
+                    <span className="t-cap clip">{[relativeStamp(c.at), c.agentMode ? "Bo agent" : null, c.snippet].filter(Boolean).join(" · ")}</span>
+                  </div>
+                  <ChevronRight width={18} height={18} style={{ color: "var(--m-ink-soft)", flex: "none" }} aria-hidden />
+                </Link>
+              ))}
+            </>
+          )}
+
+          <RecentRuns max={3} />
+          <div style={{ height: 16 }} />
         </div>
       </div>
       <NotificationPrompt streak={streak} />

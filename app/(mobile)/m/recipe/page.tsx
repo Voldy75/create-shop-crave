@@ -4,12 +4,18 @@ import { SpotifyNudge } from "@/components/SpotifyNudge";
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Heart, MapPin } from "lucide-react";
+import { ArrowLeft, CalendarPlus, Heart, MapPin, Share2, Utensils } from "lucide-react";
 import { getActiveRecipe, setActiveRecipe } from "@/lib/mobile-handoff";
 import { getFavorites, isFavorited, removeFavorite, saveFavorite } from "@/lib/storage";
 import { parseNumeric } from "@/lib/nutrition";
 import { foodImage } from "@/lib/food-images";
 import { mascotComponentFor, tileTint } from "@/lib/ingredient-mascot";
+import { servingsOf, scaleRecipe } from "@/lib/scale-recipe";
+import { startChatHandoff } from "@/lib/chat-handoff";
+import { shareContent } from "@/lib/native-bridge";
+import { logRecipe, recipeText } from "@/lib/recipe-actions";
+import { AddToPlanSheet } from "@/components/mobile/AddToPlanSheet";
+import { ServingsStepper } from "@/components/mobile/ServingsStepper";
 import type { RecipeData } from "@/lib/types";
 
 /**
@@ -21,12 +27,13 @@ import type { RecipeData } from "@/lib/types";
  *  - Ingredients are a 4-up grid of MASCOT TILES, not a checklist. Four show;
  *    the fourth becomes "+N more" and expands to the full priced list, so the
  *    quantities and estimates the buy flow depends on are still reachable.
- *  - The bottom is a three-way action row (Cook / Buy / Dine-in), which
+ *  - The bottom is a three-way action row (Cook / Buy / Eat out), which
  *    replaces the black sticky pill — the single largest piece of hardcoded
  *    dark styling on this screen.
  *
- * The servings toggle scales quantities and the price estimate, so it is a real
- * control rather than the artboard's static 2/4 chip pair.
+ * The servings stepper scales quantities and the price estimate, so it is a real
+ * control rather than the artboard's static 2/4 chip pair. Cook and Buy carry
+ * the scaled recipe forward.
  */
 
 const SAMPLE: RecipeData = {
@@ -54,30 +61,6 @@ const SAMPLE: RecipeData = {
 /** Tiles shown before the grid collapses into "+N more". */
 const TILE_SLOTS = 4;
 
-/**
- * Scale the leading number in a quantity string ("500 g" → "250 g"). Anything
- * without a leading number ("to taste", "a pinch") passes through untouched —
- * doubling "a pinch" would be nonsense.
- */
-function scaleQuantity(quantity: string | undefined, factor: number): string | undefined {
-  if (!quantity || factor === 1) return quantity;
-  return quantity.replace(/^\s*(\d+(?:\.\d+)?)/, (_, n: string) => {
-    const scaled = parseFloat(n) * factor;
-    return String(Math.round(scaled * 100) / 100);
-  });
-}
-
-/**
- * Scale a price string ("₹180" → "₹360"). The number is not leading here, so
- * unlike a quantity this replaces the first number anywhere in the string —
- * keeping the currency symbol and any suffix intact. Row prices must scale with
- * the same factor as the total, or the two disagree on screen.
- */
-function scalePrice(price: string | undefined, factor: number): string | undefined {
-  if (!price || factor === 1) return price;
-  return price.replace(/\d+(?:\.\d+)?/, (n) => String(Math.round(parseFloat(n) * factor)));
-}
-
 /** "35 min" → "35m" for the Cook button; falls back to the raw string. */
 function shortTime(prepTime: string | undefined): string | null {
   if (!prepTime) return null;
@@ -99,28 +82,25 @@ export default function MobileRecipe() {
   const [portions, setPortions] = useState(2);
   const [showAllIngredients, setShowAllIngredients] = useState(false);
   const [showAllSteps, setShowAllSteps] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
     const r = getActiveRecipe() ?? SAMPLE;
     setRecipe(r);
-    setPortions(r.servings && r.servings > 0 ? r.servings : 2);
+    setPortions(servingsOf(r));
     setSaved(isFavorited("recipe", r.name));
   }, []);
 
-  const basePortions = recipe?.servings && recipe.servings > 0 ? recipe.servings : 2;
-  const factor = portions / basePortions;
+  const scaled = useMemo(() => (recipe ? scaleRecipe(recipe, portions) : null), [recipe, portions]);
+  const estTotal = scaled ? scaled.ingredients.reduce((s, i) => s + parseNumeric(i.price), 0) : 0;
 
-  const estTotal = useMemo(
-    () => (recipe ? Math.round(recipe.ingredients.reduce((s, i) => s + parseNumeric(i.price) * factor, 0)) : 0),
-    [recipe, factor],
-  );
-
-  if (!recipe) return <div style={{ minHeight: "100dvh", background: "var(--m-cream)" }} />;
+  if (!recipe || !scaled) return <div style={{ minHeight: "100dvh", background: "var(--m-cream)" }} />;
 
   const img = foodImage(recipe.name);
   const cookTime = shortTime(recipe.prepTime);
   const kcal = recipe.nutritionEstimate?.calories;
-  const tiles = showAllIngredients ? recipe.ingredients : recipe.ingredients.slice(0, TILE_SLOTS - 1);
+  const tiles = showAllIngredients ? scaled.ingredients : scaled.ingredients.slice(0, TILE_SLOTS - 1);
   const overflow = recipe.ingredients.length - (TILE_SLOTS - 1);
   const steps = showAllSteps ? recipe.instructions : recipe.instructions.slice(0, 1);
 
@@ -136,15 +116,19 @@ export default function MobileRecipe() {
   };
 
   const buyAll = () => {
-    setActiveRecipe(recipe);
+    setActiveRecipe(scaled);
     router.push("/m/buy");
   };
 
-  /* No cook mode exists yet, so Cook does the honest thing: opens every step. */
   const startCooking = () => {
-    setShowAllSteps(true);
-    document.getElementById("recipe-steps")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setActiveRecipe(scaled);
+    router.push("/m/recipe/cook");
   };
+
+  /* Goes through Bo: there is no restaurant search here, the matches are his
+     answer, and its "Map" link opens /m/restaurants. Same as web. */
+  const eatOut = () =>
+    router.push(startChatHandoff("/m/chat", `I'd rather eat out than cook ${recipe.name}. Where near me serves something close?`));
 
   return (
     <div style={{ minHeight: "100dvh", background: "var(--m-cream)" }}>
@@ -249,39 +233,23 @@ export default function MobileRecipe() {
 
         {recipe.description && <p className="t-body-soft">{recipe.description}</p>}
 
+        <div className="hstack" style={{ gap: 8, flexWrap: "wrap" }}>
+          <button className="chip" onClick={() => setPlanOpen(true)}><CalendarPlus width={15} height={15} aria-hidden /> Add to plan</button>
+          <button className="chip" onClick={() => { logRecipe(recipe); router.push("/m/log"); }}><Utensils width={15} height={15} aria-hidden /> I ate this</button>
+          <button className="chip" aria-label="Share this recipe" onClick={() => void shareContent({ title: recipe.name, text: recipeText(scaled) })}><Share2 width={15} height={15} aria-hidden /></button>
+        </div>
+        {note && <span className="t-cap" role="status" style={{ color: "var(--figure-accent)", fontWeight: 700 }}>{note}</span>}
+
         {/* Ingredients */}
         <div className="hstack" style={{ justifyContent: "space-between" }}>
           <span className="t-h1">Ingredients</span>
-          <div className="hstack" style={{ gap: 0, background: "var(--m-cream-2)", borderRadius: 99, padding: 4 }}>
-            {[basePortions, basePortions * 2].map((p) => {
-              const on = portions === p;
-              return (
-                <button
-                  key={p}
-                  onClick={() => setPortions(p)}
-                  className="t-cap"
-                  aria-pressed={on}
-                  style={{
-                    padding: "4px 12px",
-                    border: "none",
-                    borderRadius: 99,
-                    background: on ? "var(--m-card)" : "transparent",
-                    boxShadow: on ? "var(--m-shadow)" : "none",
-                    color: "var(--m-ink)",
-                    fontWeight: 700,
-                  }}
-                >
-                  {p} ppl
-                </button>
-              );
-            })}
-          </div>
+          <ServingsStepper value={portions} onChange={setPortions} />
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10 }}>
           {tiles.map((ing, i) => {
             const Mascot = mascotComponentFor(ing.item);
-            const qty = scaleQuantity(ing.quantity, factor);
+            const qty = ing.quantity;
             return (
               <div
                 key={ing.item}
@@ -313,12 +281,12 @@ export default function MobileRecipe() {
         {/* The priced list the buy flow relies on — revealed with the full grid */}
         {showAllIngredients && (
           <div className="vstack" style={{ gap: 8 }}>
-            {recipe.ingredients.map((ing) => (
+            {scaled.ingredients.map((ing) => (
               <div key={`row-${ing.item}`} className="row" style={{ padding: "10px 14px" }}>
                 <span className="t-body grow">{ing.item}</span>
-                {ing.quantity && <span className="t-cap">{scaleQuantity(ing.quantity, factor)}</span>}
+                {ing.quantity && <span className="t-cap">{ing.quantity}</span>}
                 {ing.price && (
-                  <span className="t-cap" style={{ color: "var(--figure-accent)", fontWeight: 700 }}>{scalePrice(ing.price, factor)}</span>
+                  <span className="t-cap" style={{ color: "var(--figure-accent)", fontWeight: 700 }}>{ing.price}</span>
                 )}
               </div>
             ))}
@@ -397,12 +365,14 @@ export default function MobileRecipe() {
         <button
           className="pill-plum"
           style={{ flex: 1.4, padding: "0 14px", gap: 6 }}
-          onClick={() => router.push("/m/restaurants")}
+          onClick={eatOut}
         >
           <MapPin width={17} height={17} />
-          Dine-in
+          Eat out
         </button>
       </div>
+
+      {planOpen && <AddToPlanSheet recipe={scaled} onClose={() => setPlanOpen(false)} onAdded={setNote} />}
     </div>
   );
 }

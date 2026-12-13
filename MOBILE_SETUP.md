@@ -28,6 +28,10 @@ fetches its entire frontend from it at runtime, so with an auto-advancing alias
 store rollback for content the binary fetches at runtime. With a pinned alias
 the same incident is a 30-second re-point.
 
+**Checked 2026-12-12:** that default is the old mobile project. It serves `/m`
+but returns 404 for `/api/flags` and `/api/bo`, so a binary built with it would
+run a stale app.
+
 Free today. **Impossible after the first binary ships** — old installs keep
 requesting whatever URL was baked in.
 
@@ -74,6 +78,20 @@ something in a console.
 - [ ] **A mobile-restricted Google Maps key.** The current key is
       HTTP-referrer-restricted to the web domain, so the map silently falls
       back on mobile. Needs a bundle-id / package-name restricted key.
+
+**Native project settings (checked 2026-12-12).** `cap add` does not add these,
+and `ios/` / `android/` are git-ignored, so script or document each one so it
+survives a regenerate:
+
+- [ ] Register the `com.cravecreate.app` URL scheme (iOS `Info.plist`, Android
+      intent filter). Without it the sign-in redirect cannot return to the app
+- [ ] iOS camera and location usage strings in `Info.plist` — iOS closes an app
+      that requests either without them
+- [ ] Android camera and location permissions — the manifest only has `INTERNET`
+- [ ] iOS push capability and `AppDelegate` registration hooks
+- [ ] Android target SDK **36**, currently 35.
+      [Play requires 36](https://support.google.com/googleplay/android-developer/answer/11926878)
+      for new apps
 
 ---
 
@@ -227,6 +245,16 @@ deliberately left unbuilt rather than shipped as a dead control.
 
 - [ ] Decide: add Sign in with Apple, or drop third-party login on iOS
 
+**Guideline 5.1.2(i), third-party AI.** Personal data sent to a third-party AI
+(Gemini) needs clear disclosure and explicit permission first.
+
+- [ ] Add an AI consent screen to the mobile app (none found in onboarding)
+
+**Google Play, AI-generated content.** Apps must let users
+[report offensive AI output in the app](https://support.google.com/googleplay/android-developer/answer/14094294).
+
+- [ ] Add a report control on AI replies
+
 **Guideline 4.2, minimum functionality.** Thin WebView wrappers get rejected.
 The app is reasonably positioned — real native camera, push, geolocation and
 share — but remote-URL mode is the shape reviewers scrutinise.
@@ -243,6 +271,10 @@ share — but remote-URL mode is the shape reviewers scrutinise.
 - [ ] Privacy policy URL + data-safety disclosures: **camera** (meal photos),
       **notifications** (push), **location** (nearby restaurants), **account**
       (auth), plus food and payment data handling
+- [ ] **Publish the privacy policy and terms pages** — neither exists (`/privacy`
+      is 404) and onboarding's "Terms and Privacy" text is not a link
+- [ ] Public web page for account-deletion requests, linked in Play's
+      [Data safety form](https://support.google.com/googleplay/android-developer/answer/13327111)
 - [ ] Category Food & Drink, age-rating questionnaire
 - [ ] Decide the product name first — it is currently **split**: the mobile
       layout titles itself "meshi — Crave & Create", `public/manifest.json` and
@@ -260,6 +292,10 @@ share — but remote-URL mode is the shape reviewers scrutinise.
 
 - [ ] `npx cap open android` → Generate Signed Bundle (`.aab`)
 - [ ] Internal testing track → promote to Production
+- [ ] Personal account created after November 2023: run a **closed test with 12
+      testers for 14 continuous days**
+      [before production](https://support.google.com/googleplay/android-developer/answer/14151465)
+      (internal testing does not count). Recruit early
 - [ ] Feature graphic (1024×500), screenshots, full description
 
 ---

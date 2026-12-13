@@ -9,6 +9,7 @@ import { mascotComponentFor, tileTint } from "@/lib/ingredient-mascot";
 import { looksPantry } from "@/lib/pantry";
 import { foodImage } from "@/lib/food-images";
 import { BoBowl } from "@/components/mascots";
+import { RecentRuns } from "@/components/mobile/RecentRuns";
 import type { RecipeData } from "@/lib/types";
 
 /**
@@ -71,6 +72,7 @@ export default function BuyPrecheck() {
         <span className="t-h1">Nothing to buy yet</span>
         <span className="t-body-soft" style={{ maxWidth: 260 }}>Pick a recipe first and Bo will turn it into a shopping list.</span>
         <button className="pill-primary" style={{ width: "auto", padding: "0 22px" }} onClick={() => router.push("/m/chat")}>Find something to cook</button>
+        <div style={{ width: "100%", marginTop: 10 }}><RecentRuns max={5} /></div>
       </div>
     );
   }
@@ -166,6 +168,7 @@ export default function BuyPrecheck() {
             </button>
           );
         })}
+        <RecentRuns max={5} />
       </div>
 
       {/* The artboard puts the count and the total on one bar — the two numbers

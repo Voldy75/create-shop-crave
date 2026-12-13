@@ -17,15 +17,9 @@ import {
   saveMealPlan,
   type WeekPlan,
 } from "@/lib/storage";
-import { lastNDates } from "@/lib/nutrition";
-import type { MealLog, NutritionGoals } from "@/lib/types";
-import { DietChartPreview, type GeneratedDay } from "./DietChartPreview";
-
-interface Insight {
-  title: string;
-  body: string;
-  severity: "info" | "nudge" | "warn";
-}
+import { buildCoachPayload, streamInsights, type Insight } from "@/lib/coach-client";
+import type { GeneratedDay } from "@/lib/diet-chart";
+import { DietChartPreview } from "./DietChartPreview";
 
 interface DietChartResponse {
   summary: string;
@@ -50,44 +44,6 @@ const SEVERITY_STYLE: Record<
   warn: { color: "var(--text-burnt)", bg: "var(--m-tint-peach)", icon: AlertTriangle },
 };
 
-// Sort priority: lower = earlier. warn first so users see action items above the fold.
-const SEVERITY_ORDER: Record<Insight["severity"], number> = {
-  warn: 0,
-  nudge: 1,
-  info: 2,
-};
-
-function buildPayload(logs: MealLog[], goals: NutritionGoals, dietaryPreferences: string[], favoriteCuisines: string[]) {
-  // Limit to last 7 days to keep tokens cheap
-  const cutoffSet = new Set(lastNDates(7));
-  const trimmed = logs
-    .filter((l) => cutoffSet.has(l.date))
-    .slice(0, 40)
-    .map((l) => ({
-      date: l.date,
-      mealType: l.mealType,
-      name: l.name,
-      calories: l.calories,
-      protein: l.protein,
-      carbs: l.carbs,
-      fat: l.fat,
-    }));
-  return {
-    logs: trimmed,
-    goals: {
-      dailyCalories: goals.dailyCalories,
-      protein: goals.protein,
-      carbs: goals.carbs,
-      fat: goals.fat,
-      goal: goals.goal,
-    },
-    dietaryPreferences,
-    // Soft taste signal — kept separate from the strict dietary array on
-    // purpose; see lib/taste-prompt.ts.
-    favoriteCuisines,
-  };
-}
-
 export function CoachPanel({ isSignedIn, dietaryPreferences, favoriteCuisines, weekPlan, onPlanUpdated }: Props) {
   const [insights, setInsights] = useState<Insight[] | null>(null);
   const [insightsLoading, setInsightsLoading] = useState(false);
@@ -109,7 +65,7 @@ export function CoachPanel({ isSignedIn, dietaryPreferences, favoriteCuisines, w
     if (!goals) {
       throw new Error("Set your daily goals first.");
     }
-    const payload = { mode, ...buildPayload(logs, goals, dietaryPreferences, favoriteCuisines) };
+    const payload = { mode, ...buildCoachPayload(logs, goals, dietaryPreferences, favoriteCuisines) };
     const res = await fetch("/api/coach", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -129,60 +85,9 @@ export function CoachPanel({ isSignedIn, dietaryPreferences, favoriteCuisines, w
     setInsightsError(null);
     setInsights([]); // clear and start with empty so the loading state shows the streaming list
     try {
-      const logs = getMealLogs();
       const goals = getNutritionGoals();
-      if (!goals) throw Object.assign(new Error("Set your daily goals first."), { code: "missing_goals" });
-      const payload = { mode: "insights" as const, ...buildPayload(logs, goals, dietaryPreferences, favoriteCuisines) };
-      const res = await fetch("/api/coach", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok || !res.body) {
-        // Non-streaming error response — parse normally
-        const data = await res.json().catch(() => ({} as { message?: string; error?: string }));
-        const err = new Error(data.message || data.error || "Coach failed") as Error & { code?: string };
-        err.code = data.error;
-        throw err;
-      }
-      // NDJSON: one JSON object per line, each is a progressively-fuller partial.
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = "";
-      let received = false;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value, { stream: true });
-        const lines = buf.split("\n");
-        buf = lines.pop() ?? ""; // keep the trailing incomplete line for the next chunk
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          try {
-            const partial = JSON.parse(line) as { insights?: Insight[]; _error?: string; message?: string; _done?: boolean };
-            if (partial._error) {
-              throw Object.assign(new Error(partial.message || "Stream interrupted"), { code: partial._error });
-            }
-            if (partial._done) continue;
-            // Filter partials to fully-formed insights only — incomplete entries
-            // (missing title/body/severity while still being generated) shouldn't
-            // render half-cards.
-            const complete = (partial.insights ?? []).filter(
-              (i): i is Insight => Boolean(i?.title && i?.body && i?.severity),
-            );
-            if (complete.length > 0) {
-              received = true;
-              setInsights(complete);
-            }
-          } catch (e) {
-            if ((e as Error & { code?: string }).code) throw e; // surface _error
-            // JSON-parse failures: chunk boundary hit mid-line — ignore, next chunk fixes it
-          }
-        }
-      }
-      if (!received) {
-        throw new Error("No insights received");
-      }
+      if (!goals) throw new Error("Set your daily goals first.");
+      await streamInsights(buildCoachPayload(getMealLogs(), goals, dietaryPreferences, favoriteCuisines), setInsights);
     } catch (e) {
       const err = e as Error & { code?: string };
       setInsights(null);
@@ -325,11 +230,7 @@ export function CoachPanel({ isSignedIn, dietaryPreferences, favoriteCuisines, w
                 <span style={{ fontSize: "12px" }}>Looking at your last 7 days…</span>
               </div>
             )}
-            {(insights ?? [])
-              .slice()
-              // Surface warn > nudge > info so users see action items first
-              .sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity])
-              .map((ins, i) => {
+            {(insights ?? []).map((ins, i) => {
               const style = SEVERITY_STYLE[ins.severity];
               const Icon = style.icon;
               return (
