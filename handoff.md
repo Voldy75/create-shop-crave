@@ -79,7 +79,7 @@ HISTORICAL — the index directly below is the current picture.
    - The payment watcher now really retries a failed connection; its own lease
      used to stop it after one try.
    - **Not verified live:** either one with a real order.
-   Payments, account deletion and AI limits, on `fix/security-hardening` (test:
+   Payments, account deletion and AI limits, PR #72 (test:
    `npx vitest run lib/billing-server.test.ts lib/ai-limits.test.ts`). No schema change:
    - Pro access follows what Razorpay and Stripe report. When creating the Stripe
      webhook, enable exactly `checkout.session.completed`,
