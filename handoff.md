@@ -55,6 +55,17 @@ HISTORICAL — the index directly below is the current picture.
      change the live app for everyone), and banning or changing a plan or role.
      Make the first change on each a small one that is needed, then check it.
 
+6. **Store readiness, branch `feat/store-readiness` (2026-12-13).**
+   - Public `/privacy`, `/terms` and `/delete-account`. If what we collect,
+     keep or share changes, update them **and** `AI_NOTICE` in `lib/ai-consent.ts`
+     (bump `AI_NOTICE_VERSION` to ask everyone again).
+   - Mobile asks before anything goes to AI. Call `askAiConsent()` before any new
+     `/m` call to an AI route. Push registers only after a yes. Web does not ask.
+   - Report under mobile AI answers, saved in `ai_reports`.
+     `scripts/sql/ai-reports.sql` ran on production 2026-12-16.
+   - `npm run native:setup` finishes the generated iOS and Android projects.
+   - Production SQL `notifications.sql` and `swiggy-tokens.sql` ran 2026-12-13.
+
 **Next, in order:**
 1. **Live checks nobody has done yet** (owner; everything below is live but was
    only tested locally or with stand-ins):

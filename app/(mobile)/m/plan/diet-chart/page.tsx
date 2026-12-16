@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, ChevronDown } from "lucide-react";
 import { getMealLogs, getMealPlan, getNutritionGoals, saveMealPlan } from "@/lib/storage";
+import { ReportAi } from "@/components/mobile/ReportAi";
+import { askAiConsent } from "@/lib/ai-consent";
 import { buildCoachPayload } from "@/lib/coach-client";
 import { buildPlan, type GeneratedDay, type GeneratedSlot } from "@/lib/diet-chart";
 import { fetchBatchIngredients } from "@/lib/ingredients-client";
@@ -54,6 +56,7 @@ export default function DietChart() {
     setGoals(g);
     setHasPlan(Object.values(getMealPlan()).some((d) => Object.values(d).some(Boolean)));
     if (!g) { setError("Bo needs your daily goals first."); return; }
+    if (!(await askAiConsent())) { setError("Bo’s diet chart is made by AI, so it needs your OK first."); return; }
     setLoading(true);
     setError(null);
     setApplied(false);
@@ -181,6 +184,11 @@ export default function DietChart() {
               </div>
             );
           })}
+
+          <ReportAi
+            source="diet_chart"
+            content={chart.days.map((d) => `${d.day}: ${d.meals.map((m) => m.dish).join(", ")}`).join("\n")}
+          />
 
           <div className="grow" />
           {hasPlan && !applied && (

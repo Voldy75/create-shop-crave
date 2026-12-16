@@ -26,7 +26,9 @@ import { createBoTransport, sendAfterApproval } from "@/lib/bo/agent-client";
 import { useBoAgentMode } from "@/lib/bo/agent-mode";
 import { AgentIntro, AgentSwitch } from "@/components/bo/AgentSwitch";
 import { ChatHistorySheet } from "@/components/mobile/ChatHistorySheet";
+import { ReportAi } from "@/components/mobile/ReportAi";
 import { SwiggyNotice } from "@/components/mobile/SwiggyNotice";
+import { askAiConsent } from "@/lib/ai-consent";
 import { listConversations, saveConversation, type Conversation } from "@/lib/conversation-history";
 
 
@@ -165,7 +167,10 @@ function ChatInner() {
     const t = text.trim();
     if (!t) return;
     setChatError(null);
-    void sendMessage({ text: t }, { body: buildBody() });
+    void askAiConsent().then((ok) => {
+      if (ok) void sendMessage({ text: t }, { body: buildBody() });
+      else setInput((current) => current || t); // not sent: keep what they typed
+    });
   };
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -200,7 +205,7 @@ function ChatInner() {
       arrived.current = true;
       window.history.replaceState({}, "", "/m/chat");
       if (handoff && consumeChatHandoff(handoff) && (!handoff.agent || boMode)) {
-        void sendMessage({ text: handoff.text }, { body: buildBody() });
+        send(handoff.text);
         return;
       }
       setInput((current) => current || (handoff ? handoff.text : linkText));
@@ -393,15 +398,23 @@ function ChatInner() {
                 ) : null}
                 {!boMode && data?.restaurantSuggestion?.restaurants?.length ? <RestaurantsCard sugg={data.restaurantSuggestion} onMap={onOpenRestaurants} /> : null}
                 <AgentAttribution parts={m.parts} />
-                {/* Plain chat only: asking Bo again could repeat an order step. */}
-                {!boMode && !isLoading && i === messages.length - 1 && (
-                  <button
-                    className="t-cap hstack"
-                    style={{ gap: 6, background: "none", border: "none", padding: "6px 0", color: "var(--figure-accent)", fontWeight: 700 }}
-                    onClick={() => { setChatError(null); void regenerate({ body: buildBody() }); }}
-                  >
-                    <RotateCcw width={14} height={14} aria-hidden /> Try again
-                  </button>
+                {!(isLoading && i === messages.length - 1) && (
+                  <div className="hstack" style={{ gap: 18 }}>
+                    {/* Plain chat only: asking Bo again could repeat an order step. */}
+                    {!boMode && !isLoading && i === messages.length - 1 && (
+                      <button
+                        className="t-cap hstack"
+                        style={{ gap: 6, background: "none", border: "none", padding: "6px 0", color: "var(--figure-accent)", fontWeight: 700 }}
+                        onClick={() => {
+                          setChatError(null);
+                          void askAiConsent().then((ok) => { if (ok) void regenerate({ body: buildBody() }); });
+                        }}
+                      >
+                        <RotateCcw width={14} height={14} aria-hidden /> Try again
+                      </button>
+                    )}
+                    <ReportAi source={boMode ? "bo" : "chat"} content={messageText(m) || m.parts.map((p) => p.type).join(", ")} />
+                  </div>
                 )}
               </div>
             </div>

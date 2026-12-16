@@ -19,8 +19,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Download, FileArchive } from "lucide-react";
+import { ArrowLeft, Download, FileArchive, Sparkles } from "lucide-react";
 import { useUser } from "@/app/context/UserContext";
+import { Switch } from "@/components/mobile/Switch";
+import { askAiConsent, useAiConsent, withdrawAiConsent } from "@/lib/ai-consent";
 import { type ExportFile, formatBytes, requestExport } from "@/lib/account-client";
 
 const shell: React.CSSProperties = {
@@ -36,6 +38,7 @@ const time = (d: Date) => d.toLocaleTimeString(undefined, { hour: "2-digit", min
 export default function MobileDataPage() {
   const router = useRouter();
   const { user, hydrated } = useUser();
+  const aiConsent = useAiConsent();
   const [state, setState] = useState<State>({ kind: "idle" });
   const [saveNote, setSaveNote] = useState<string | null>(null);
 
@@ -88,6 +91,27 @@ export default function MobileDataPage() {
         </button>
         <span className="t-h1 grow" style={{ marginLeft: 10 }}>Your data</span>
       </div>
+
+      <button
+        type="button"
+        className="row"
+        role="switch"
+        aria-checked={aiConsent}
+        onClick={() => { if (aiConsent) withdrawAiConsent(); else void askAiConsent(); }}
+        style={{ width: "100%", textAlign: "left", border: "none" }}
+      >
+        <span className="icon-btn tint-lav" style={{ boxShadow: "none", color: "var(--text-plum)", flex: "none" }} aria-hidden>
+          <Sparkles width={20} height={20} />
+        </span>
+        <div className="vstack grow" style={{ gap: 1, minWidth: 0 }}>
+          <span className="t-h2">Let Bo use AI</span>
+          <span className="t-cap">
+            Off: this phone asks again before sending anything to AI. Bo’s evening message has its own switch, in
+            Notifications.
+          </span>
+        </div>
+        <Switch on={aiConsent} />
+      </button>
 
       <div className="card vstack" style={{ padding: "18px 18px", gap: 12 }}>
         <div className="hstack" style={{ gap: 12 }}>

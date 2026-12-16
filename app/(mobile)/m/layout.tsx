@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import NativeInit from "@/components/mobile/NativeInit";
+import { AiConsentSheet } from "@/components/mobile/AiConsentSheet";
 import WelcomeGate from "@/components/mobile/WelcomeGate";
 
 /**
@@ -30,6 +31,7 @@ export default function MobileLayout({ children }: { children: ReactNode }) {
     >
       <NativeInit />
       <WelcomeGate>{children}</WelcomeGate>
+      <AiConsentSheet />
     </div>
   );
 }

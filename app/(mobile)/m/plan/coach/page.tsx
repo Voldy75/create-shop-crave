@@ -12,6 +12,8 @@ import { AlertTriangle, ArrowLeft, Info, Lightbulb, RefreshCw, Sparkles } from "
 import { useUser } from "@/app/context/UserContext";
 import { BoBowl } from "@/components/mascots";
 import { GoalsSheet } from "@/components/mobile/GoalsSheet";
+import { ReportAi } from "@/components/mobile/ReportAi";
+import { askAiConsent } from "@/lib/ai-consent";
 import { buildCoachPayload, streamInsights, type Insight } from "@/lib/coach-client";
 import { getMealLogs, getNutritionGoals } from "@/lib/storage";
 
@@ -39,7 +41,7 @@ export default function MobileCoach() {
 
   const run = async () => {
     const goals = getNutritionGoals();
-    if (!goals) return;
+    if (!goals || !(await askAiConsent())) return;
     setLoading(true);
     setError(null);
     setInsights([]);
@@ -92,6 +94,9 @@ export default function MobileCoach() {
               );
             })}
             {loading && <span className="t-body-soft">{insights.length ? "More on the way…" : "Looking at your last 7 days…"}</span>}
+            {!loading && insights.length > 0 && (
+              <ReportAi source="coach" content={insights.map((i) => `${i.title}: ${i.body}`).join("\n")} />
+            )}
           </div>
 
           {gate ? (

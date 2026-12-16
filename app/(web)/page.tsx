@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { useUser } from "@/app/context/UserContext";
@@ -13,6 +14,7 @@ import { Chip } from "@/components/cc/chip";
 import { BoBowl, Carrot, Broccoli, Tomato, Mushroom } from "@/components/mascots";
 import { foodImage } from "@/lib/food-images";
 import { usePartners } from "@/lib/feature-flags";
+import { GRIEVANCE_EMAIL } from "@/lib/bo/notice";
 import { maskEmail } from "@/lib/pii";
 
 
@@ -130,7 +132,7 @@ const FAQS = [
   },
   {
     q: "Do I need an account?",
-    a: "Yes, a free Google sign-in is required so we can save your preferences, favorites, and meal plans. We never share your data with third parties.",
+    a: "Yes, a free Google sign-in is required so we can save your preferences, favorites, and meal plans. We don’t sell it, and our Privacy Policy lists every service that handles it.",
   },
   {
     q: "Can I save recipes and plan meals?",
@@ -839,9 +841,9 @@ export default function LandingPage() {
           &copy; {new Date().getFullYear()} meshi &middot; Your personal AI food buddy
         </span>
         <div className="flex items-center gap-5">
-          {["Privacy", "Terms", "Contact"].map((l) => (
-            <span key={l} className="wlink text-[12.5px]">{l}</span>
-          ))}
+          <Link href="/privacy" className="wlink text-[12.5px]">Privacy</Link>
+          <Link href="/terms" className="wlink text-[12.5px]">Terms</Link>
+          {GRIEVANCE_EMAIL && <a href={`mailto:${GRIEVANCE_EMAIL}`} className="wlink text-[12.5px]">Contact</a>}
         </div>
       </footer>
     </main>
