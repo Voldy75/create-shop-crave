@@ -43,8 +43,8 @@ insert into public.feature_flags (id, enabled, description) values
 on conflict (id) do nothing;
 
 -- Bo travel search through Composio's ixigo toolkit (lib/bo/travel-tools.ts).
--- EXPERIMENTAL, seeded OFF (2026-12-16): waiting on Composio about commercial
--- use. Also needs COMPOSIO_API_KEY. Off = Bo exactly as before.
+-- Seeded OFF (2026-12-16); Composio confirmed commercial use the same day.
+-- Turn on from Admin -> Flags. Also needs COMPOSIO_API_KEY. Off = Bo exactly as before.
 insert into public.feature_flags (id, enabled, description) values
   ('bo_travel_ixigo', false, 'Bo searches flights, hotels and airport cabs on ixigo via Composio (search only; experimental)')
 on conflict (id) do nothing;

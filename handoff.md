@@ -86,8 +86,8 @@ HISTORICAL — the index directly below is the current picture.
    step named there, then its "needs validation" and hardening lists. Do these
    before A4 (store release). No real payment has been made yet.
 3. zod 3 → 4, as its own PR, with a live AI check.
-4. **ixigo travel search for Bo via Composio — EXPERIMENTAL, flag OFF**
-   (branch `feat/bo-ixigo-composio`, started 2026-12-16). Composio's instant
+4. **ixigo travel search for Bo via Composio — merged (PR #80, `02ca02f`),
+   flag OFF in production, cleared to use** (2026-12-16). Composio's instant
    `ixigo_mcp` toolkit (7 tools: flights, flight details, round-trip fare,
    hotels, flight tracking, airport cabs, short ixigo links). Search only: Bo
    finds options, the user books and pays on ixigo. No ixigo account or key;
@@ -100,9 +100,14 @@ HISTORICAL — the index directly below is the current picture.
    - Only the 7 slugs in `ALLOWED` reach Bo, so a booking tool added to the
      toolkit later stays out. No approval card (no money moves). Composio gets
      a fixed `user_id`, never the user's.
-   - **Blocked on Composio:** may a paid app use the instant toolkit
-     commercially? Asked by email 2026-12-16, no answer yet. Do not turn the
-     flag on in production before that answer.
+   - **Commercial use: confirmed.** Composio confirmed to the owner on
+     2026-12-16 that Meshi may use the ixigo capability for Bo. Keep their
+     reply with the owner's records; it is not in this repo.
+   - **To turn it on (owner):** set `COMPOSIO_API_KEY` in Vercel production
+     and redeploy; run the `bo_travel_ixigo` insert from
+     `scripts/sql/feature-flags.sql` in production Supabase; switch the flag
+     on in Admin → Flags (reaches the server within ~60s); then run one real
+     flight or hotel search and check the result.
    - **Not done / not verified:** no real Composio call has been made (the
      result shape is from docs; the test stubs it). Bo still needs a Swiggy
      connection before any turn, travel included. No travel card UI: results
