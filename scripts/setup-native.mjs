@@ -11,7 +11,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const APP_ID = "com.cravecreate.app";
@@ -172,6 +172,26 @@ function android() {
   if (addressIn("android/app/src/main/assets/capacitor.config.json").startsWith("http://")) {
     patch(manifest, "usesCleartextTraffic", "    <application\n", '    <application\n        android:usesCleartextTraffic="true"\n'); // local dev server only
   }
+
+  // Edge-to-edge (capacitor.config.ts) leaves the system bars over the window
+  // background, which follows the phone's light/dark setting: match the icons to it.
+  const styles = "android/app/src/main/res/values/styles.xml";
+  const barItems = (light) =>
+    `        <item name="android:windowLightStatusBar">${light}</item>\n        <item name="android:windowLightNavigationBar">${light}</item>\n`;
+  patch(styles, "windowLightStatusBar", '        <item name="android:background">@null</item>\n', '        <item name="android:background">@null</item>\n' + barItems(true));
+  mkdirSync("android/app/src/main/res/values-night", { recursive: true });
+  writeFileSync(
+    "android/app/src/main/res/values-night/styles.xml",
+    `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:background">@null</item>
+${barItems(false)}    </style>
+</resources>
+`,
+  );
 
   // Play requires 36 for new apps; Capacitor 7 generates 35.
   patch("android/variables.gradle", "targetSdkVersion = 36", "targetSdkVersion = 35", "targetSdkVersion = 36");

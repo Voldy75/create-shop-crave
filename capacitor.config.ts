@@ -68,8 +68,16 @@ const config: CapacitorConfig = {
   },
   // No ios.contentInset: every /m page already pads for the notch and home
   // indicator with env(safe-area-inset-*), so "always" counted it twice.
+  plugins: {
+    // iOS shrinks the app above the keyboard by default; Android needs this once
+    // the app is drawn edge to edge (below), or the keyboard covers the chat box.
+    Keyboard: { resizeOnFullScreen: true },
+  },
   android: {
     allowMixedContent: false,
+    // Android 15+ draws apps behind the status and navigation bars; this keeps
+    // the page between them. Capacitor 8 makes "auto" the default.
+    adjustMarginsForEdgeToEdge: "auto",
   },
 };
 

@@ -11,7 +11,7 @@ import { MobileTabBar } from "@/components/mobile/MobileTabBar";
  */
 export default function TabsLayout({ children }: { children: ReactNode }) {
   return (
-    <div style={{ paddingBottom: "calc(86px + env(safe-area-inset-bottom, 0px))" }}>
+    <div style={{ paddingBottom: "var(--tabbar-h)" }}>
       {children}
       <MobileTabBar />
     </div>

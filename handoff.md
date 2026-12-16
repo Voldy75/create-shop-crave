@@ -21,6 +21,14 @@ HISTORICAL — the index directly below is the current picture.
 
 ## Since Bo shipped (2026-11-29 to 2026-12-13)
 
+**Native polish, branch `feat/native-polish`, 2026-12-16 (not merged yet)**
+- `@capacitor/keyboard`: the tab bar hides while the keyboard is open
+  (`keyboard-open` on `<html>`, `--tabbar-h` in `m/mobile.css`).
+- Tapping a notification opens the `/m` page in its `data.url` (`pushTapPath`).
+- Android runs in an emulator; pages now stay clear of the system bars. Test the
+  emulator against `next start`, not `next dev` (see `MOBILE_SETUP.md` §4).
+- The owner set up the Google Play Console account.
+
 1. **Security audit of `main` at `02c2a83`** (2026-11-29). Local sandbox, dummy
    data, production not contacted. The run is marked *incomplete*: reduced
    process, and native projects, live settings and dependencies not covered.
@@ -153,7 +161,8 @@ browser with a stand-in account and stubbed replies, not with the real Bo.
 - Mobile text fields stay at 16px or more, or iOS zooms the page. Screens with a
   photo or map at the top opt out of the status-bar strip with `.bleed-top`.
 - New store blockers are in `MOBILE_SETUP.md`: the default app address serves an
-  old version, iOS needs a 15.0 minimum, and `@capacitor/keyboard` is undecided.
+  old version, iOS needs a 15.0 minimum, and `@capacitor/keyboard` is undecided
+  (since added, 2026-12-16).
 
 **Sign-out stops notifications, PR #71, 2026-12-13** (`npx vitest run lib/push-client`)
 - `releaseDevicePush` clears the account's row only where it names this

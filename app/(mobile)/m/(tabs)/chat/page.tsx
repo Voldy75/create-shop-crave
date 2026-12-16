@@ -273,7 +273,7 @@ function ChatInner() {
       style={{
         position: "fixed",
         top: 0,
-        bottom: "calc(86px + env(safe-area-inset-bottom, 0px))",
+        bottom: "var(--tabbar-h)",
         left: "50%",
         transform: "translateX(-50%)",
         width: "100%",
