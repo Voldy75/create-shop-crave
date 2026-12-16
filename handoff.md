@@ -75,6 +75,28 @@ HISTORICAL — the index directly below is the current picture.
    step named there, then its "needs validation" and hardening lists. Do these
    before A4 (store release). No real payment has been made yet.
 3. zod 3 → 4, as its own PR, with a live AI check.
+4. **ixigo travel search for Bo via Composio — EXPERIMENTAL, flag OFF**
+   (branch `feat/bo-ixigo-composio`, started 2026-12-16). Composio's instant
+   `ixigo_mcp` toolkit (7 tools: flights, flight details, round-trip fare,
+   hotels, flight tracking, airport cabs, short ixigo links). Search only: Bo
+   finds options, the user books and pays on ixigo. No ixigo account or key;
+   billed per call from the Composio balance.
+   - Code: `lib/bo/travel-tools.ts` (test: `npx vitest run lib/bo/travel-tools`),
+     three lines in `app/api/bo/route.ts`. Plain REST to Composio, no SDK added.
+   - On only when the `bo_travel_ixigo` flag is on (fail-closed) AND
+     `COMPOSIO_API_KEY` is set. Off = Bo exactly as before. Seed:
+     `scripts/sql/feature-flags.sql` (not applied to production yet).
+   - Only the 7 slugs in `ALLOWED` reach Bo, so a booking tool added to the
+     toolkit later stays out. No approval card (no money moves). Composio gets
+     a fixed `user_id`, never the user's.
+   - **Blocked on Composio:** may a paid app use the instant toolkit
+     commercially? Asked by email 2026-12-16, no answer yet. Do not turn the
+     flag on in production before that answer.
+   - **Not done / not verified:** no real Composio call has been made (the
+     result shape is from docs; the test stubs it). Bo still needs a Swiggy
+     connection before any turn, travel included. No travel card UI: results
+     are text plus ixigo links. To drop the approach: delete the file and the
+     route lines, or just leave the flag off.
 
 **Buttons on cards inside web chat** ("Dine out", "Order via agent", "Book a
 table") did nothing, because chat reads a hand-off only as it opens. Fixed on

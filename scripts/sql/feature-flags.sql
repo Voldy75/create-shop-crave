@@ -41,3 +41,10 @@ on conflict (id) do nothing;
 insert into public.feature_flags (id, enabled, description) values
   ('partner_spotify', true, 'Show the Cook-with-a-soundtrack Spotify link in cooking views')
 on conflict (id) do nothing;
+
+-- Bo travel search through Composio's ixigo toolkit (lib/bo/travel-tools.ts).
+-- EXPERIMENTAL, seeded OFF (2026-12-16): waiting on Composio about commercial
+-- use. Also needs COMPOSIO_API_KEY. Off = Bo exactly as before.
+insert into public.feature_flags (id, enabled, description) values
+  ('bo_travel_ixigo', false, 'Bo searches flights, hotels and airport cabs on ixigo via Composio (search only; experimental)')
+on conflict (id) do nothing;
