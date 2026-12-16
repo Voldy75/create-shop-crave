@@ -139,7 +139,7 @@ export async function POST(req: Request) {
     return Response.json({ ...output, byok: usedBYOK });
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : "Unknown error";
-    console.error("Coach error:", errMsg);
+    console.error("Coach error:", errMsg.slice(0, 200));
 
     const isAuthError =
       errMsg.includes("401") ||
@@ -155,6 +155,6 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     }
-    return Response.json({ error: "coach_failed", message: errMsg }, { status: 500 });
+    return Response.json({ error: "coach_failed", message: "Bo couldn't finish that just now. Please try again in a moment." }, { status: 500 });
   }
 }

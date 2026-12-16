@@ -81,7 +81,7 @@ export async function GET(req: Request) {
       tokenType: token.token_type,
       scope: token.scope,
       expiresInSec: token.expires_in,
-      refreshToken: token.refresh_token ?? null,
+      refreshToken: token.refresh_token || null,
     });
   } catch (e) {
     const reason = e instanceof McpOAuthError ? e.code : "exchange_failed";

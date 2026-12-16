@@ -169,7 +169,7 @@ export async function initDeepLinks(navigate: (path: string) => void): Promise<(
         // OAuth returns must be EXCHANGED, not navigated to. Treating
         // ...://auth/callback?code=X as a route would push the user at a
         // non-existent page and silently drop the authorization code.
-        const { isAuthCallbackUrl, completeNativeAuth } = await import("@/lib/native-auth");
+        const { isAuthCallbackUrl, completeNativeAuth, deepLinkPath } = await import("@/lib/native-auth");
         if (isAuthCallbackUrl(url)) {
           const { createClient } = await import("@/lib/supabase/client");
           const ok = await completeNativeAuth(createClient(), url);
@@ -177,13 +177,8 @@ export async function initDeepLinks(navigate: (path: string) => void): Promise<(
           return;
         }
 
-        try {
-          const u = new URL(url);
-          const path = `${u.pathname}${u.search}${u.hash}` || "/m";
-          navigate(path.startsWith("/") ? path : `/${path}`);
-        } catch {
-          /* unparseable url — ignore */
-        }
+        const path = deepLinkPath(url);
+        if (path) navigate(path);
       })();
     });
     return () => {

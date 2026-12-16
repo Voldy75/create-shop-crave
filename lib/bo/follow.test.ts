@@ -15,7 +15,7 @@ vi.mock("@/lib/mcp/client", () => ({
 vi.mock("@/lib/bo/tasks", () => ({ logId: () => "log", getTask: null, updatePlanIfUnchanged: null, addTaskEvent: null }));
 vi.mock("@/lib/bo/notify", () => ({ notifyUser: null }));
 
-const { paymentLine, watchPayment } = await import("./follow");
+const { paymentLine, paymentLink, watchPayment } = await import("./follow");
 const { boTaskStatus } = await import("./task-status");
 
 const refused = Object.assign(new Error("nope"), { code: 401 });
@@ -97,4 +97,23 @@ test("the status strip asks for a reconnect, and never says a resent approval pl
   expect(boTaskStatus(pending, { status: "", payment })?.tone).toBe("you");
   expect(boTaskStatus(pending, { status: "", payment: { ...payment, reconnect: true } })?.label).toBe("Bo can’t check your payment");
   expect(boTaskStatus(msgs({ aborted: true, reason: "already_used" }))?.label).toBe("Already sent once");
+});
+
+test("the address is dropped once the payment has ended", async () => {
+  plan.payment = { ...plan.payment, lat: 1, lng: 2, addressId: "a1" };
+  await run();
+  expect(plan.payment.result).toBe("success");
+  expect(JSON.parse(JSON.stringify(plan.payment))).not.toHaveProperty("lat");
+  expect(plan.payment.lng ?? plan.payment.addressId).toBeUndefined();
+});
+
+test.each([
+  ["https://mcp.swiggy.com/deeplink-redirect?link=a%3Ab&mode=qr", true],
+  ["https://swiggy.com.evil.example/pay", false],
+  ["https://notswiggy.com/pay", false],
+  ["https://mcp.swiggy.com@evil.example/pay", false],
+  ["http://mcp.swiggy.com/pay", false],
+])("pay link %s allowed: %s", (bridgeUrl, ok) => {
+  expect(paymentLink({ structuredContent: { data: { bridgeUrl } } })).toBe(ok ? bridgeUrl : null);
+  expect(paymentLink({ content: [{ type: "text", text: `bridgeUrl: ${bridgeUrl}` }] })).toBeNull();
 });

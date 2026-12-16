@@ -320,6 +320,6 @@ share — but remote-URL mode is the shape reviewers scrutinise.
 
 All of the above sits downstream of the production cutover. In remote-URL mode
 the binary serves the deployed web app, so the missing Vercel env vars
-(`ADMIN_EMAIL`, `RAZORPAY_*`, `STRIPE_*`, `SWIGGY_CLIENT_ID`,
+(`RAZORPAY_*`, `STRIPE_*`, `SWIGGY_CLIENT_ID`,
 `NEXT_PUBLIC_SITE_URL`) affect mobile exactly as much as web. See the
 "Blocked on you" section of `handoff.md`.

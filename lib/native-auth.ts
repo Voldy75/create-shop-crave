@@ -84,8 +84,9 @@ export async function signInWithProvider(
  * Complete a native OAuth return.
  *
  * Called from the appUrlOpen handler with the full custom-scheme URL. Supabase
- * PKCE puts `?code=...` on the redirect; some flows use the `#access_token=...`
- * fragment instead, so both are handled.
+ * PKCE puts `?code=...` on the redirect. The code only works with the verifier
+ * this device saved when it started the sign-in, so a link from anyone else
+ * fails. Tokens in a link are never accepted: they carry no such proof.
  *
  * Returns true when a session was established, so the caller knows whether to
  * navigate onward.
@@ -112,44 +113,33 @@ export async function completeNativeAuth(
   };
 
   const code = parsed.searchParams.get("code");
-  if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+  if (!code) {
     await dismiss();
-    if (error) {
-      console.error("native auth: code exchange failed:", error.message);
-      return false;
-    }
-    return true;
+    return false;
   }
-
-  // Implicit/fragment variant: #access_token=...&refresh_token=...
-  const hash = parsed.hash.startsWith("#") ? parsed.hash.slice(1) : parsed.hash;
-  if (hash) {
-    const params = new URLSearchParams(hash);
-    const access_token = params.get("access_token");
-    const refresh_token = params.get("refresh_token");
-    if (access_token && refresh_token) {
-      const { error } = await supabase.auth.setSession({ access_token, refresh_token });
-      await dismiss();
-      if (error) {
-        console.error("native auth: setSession failed:", error.message);
-        return false;
-      }
-      return true;
-    }
+  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  await dismiss();
+  if (error) {
+    console.error("native auth: code exchange failed:", error.message);
+    return false;
   }
-
-  return false;
+  return true;
 }
 
-/** Does this deep-link URL look like an OAuth return rather than a route? */
+/**
+ * Is this deep link our OAuth return? Compared as text: older Android WebViews
+ * do not parse a host out of a custom scheme.
+ */
 export function isAuthCallbackUrl(url: string): boolean {
+  return url.split(/[?#]/)[0] === NATIVE_REDIRECT_URL;
+}
+
+/** The in-app path a deep link may open, or null: only the mobile screens under /m. */
+export function deepLinkPath(url: string): string | null {
   try {
     const u = new URL(url);
-    if (u.pathname.includes("/auth/callback")) return true;
-    if (u.searchParams.has("code")) return true;
-    return u.hash.includes("access_token");
+    return u.pathname === "/m" || u.pathname.startsWith("/m/") ? `${u.pathname}${u.search}${u.hash}` : null;
   } catch {
-    return false;
+    return null;
   }
 }

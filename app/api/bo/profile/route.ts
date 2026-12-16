@@ -1,3 +1,5 @@
+import { requireUser } from "@/lib/auth-guard";
+import { getServerFlag } from "@/lib/feature-flags-server";
 import { requireBoUser, readJsonObject } from "@/lib/bo/guard";
 import {
   ConsentRequiredError,
@@ -9,17 +11,20 @@ import {
 
 /**
  * Bo's food profile.
- *   GET  → { consent, profile }   profile is null until the user opts in
+ *   GET  → { consent, profile }   profile is null until the user opts in.
+ *          With bo_agent off: 404, unless a saved profile is there to delete.
  *   PUT  → { profile }            409 consent_required without a current consent
  *
  * Consent itself is granted and withdrawn at /api/bo/consent.
  */
 
 export async function GET() {
-  const guard = await requireBoUser();
+  const guard = await requireUser();
   if (guard instanceof Response) return guard;
   try {
-    return Response.json(await getFoodProfile(guard.user.id), { headers: { "Cache-Control": "no-store" } });
+    const [saved, boOn] = await Promise.all([getFoodProfile(guard.user.id), getServerFlag("bo_agent")]);
+    if (!boOn && !saved.profile) return Response.json({ error: "not_found" }, { status: 404 });
+    return Response.json({ ...saved, boOff: !boOn }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     console.error("GET /api/bo/profile:", e instanceof Error ? e.message : e);
     return Response.json({ error: "server_error" }, { status: 500 });

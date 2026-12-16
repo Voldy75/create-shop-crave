@@ -82,9 +82,10 @@ HISTORICAL — the index directly below is the current picture.
    - The first admin save on Plans, Flags, MCP providers and Config (item 5
      above).
 2. **The rest of the private audit report.** All 20 numbered items are done in
-   code; the last six are in PR #76 (see "Notifications" below). Left: the SQL
-   step named there, then its "needs validation" and hardening lists. Do these
-   before A4 (store release). No real payment has been made yet.
+   code; the last six are in PR #76 (see "Notifications" below). Its hardening
+   and "needs validation" lists are done on `fix/audit-hardening` (see "Audit
+   hardening"). Left: the SQL step under "Notifications", and a script-src
+   policy. No real payment has been made yet.
 3. zod 3 → 4, as its own PR, with a live AI check.
 
 **Buttons on cards inside web chat** ("Dine out", "Order via agent", "Book a
@@ -160,6 +161,23 @@ browser with a stand-in account and stubbed replies, not with the real Bo.
 - When an account or its usage cannot be read, AI and ordering ask the user
   to try again. Everything else keeps working.
 - **Not verified live:** any real payment, and Bo's Stop button on Vercel.
+
+**Audit hardening, `fix/audit-hardening`, 2026-12-13**
+- Security headers in `next.config.ts`: no framing, no plugins, `nosniff`,
+  HSTS. No `script-src` yet: the inline theme script needs a hash, and Razorpay
+  and Google Maps need a report-only run first.
+- Store links are always built by `lib/deeplinks.ts`; the AI is told not to
+  write URLs, and any in older chats are ignored.
+- Bo's Pay button opens only `https` links on `swiggy.com` hosts. Seen so far:
+  `mcp.swiggy.com`. If Swiggy moves its page, Pay disappears and the log says
+  `bo: payment link refused, host:`; add the host in `paymentLink`.
+- A payment's address is removed from the task when the payment ends.
+- A saved Bo profile can be deleted while `bo_agent` is off.
+- Mobile deep links open `/m` screens only, and sign-in accepts only our own
+  callback with a code. Needs a real-device check before A4.
+- Reconnecting Swiggy clears the previous login's refresh token.
+- AI routes return a plain message on failure; the cause is in the logs. Admin
+  routes still show database errors, to admins only.
 
 **Notifications, PR #76, 2026-12-13**
 (`npx vitest run lib/notifications-server lib/push-client`)
@@ -489,12 +507,9 @@ merge it has no Gemini key.
 `RAZORPAY_KEY_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
 `STRIPE_PRO_PRICE_ID`. Without them checkout cannot run; nothing else breaks.
 
-**The admin vars are NOT blockers — prefer seeding the role.** `requireAdmin`
-(`lib/auth-guard.ts`) accepts EITHER `user_profiles.role = 'admin'` OR
-`user.email === ADMIN_EMAIL`. The dual check is a documented migration step
-whose intended end state is role-only, and the env branch is meant to be
-deleted afterwards. So the durable move is one statement, no env var, no
-redeploy:
+**Admins are set by role only.** `requireAdmin` (`lib/auth-guard.ts`) checks
+`user_profiles.role = 'admin'`; the `ADMIN_EMAIL` variable is no longer read.
+To add an admin, or if you are locked out:
 
 ```sql
 update public.user_profiles
