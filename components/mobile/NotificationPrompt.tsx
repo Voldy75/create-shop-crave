@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Flame, Bell, Sparkles } from "lucide-react";
 import { useUser } from "@/app/context/UserContext";
 import { enableWebPush, isPushSupported, pushPermission } from "@/lib/push-client";
+import { askAiConsent } from "@/lib/ai-consent";
 import { BoBowl } from "@/components/mascots";
 
 const SEEN_KEY = "crave_notifPromptSeen";
@@ -49,7 +50,7 @@ export function NotificationPrompt({ streak }: { streak: number }) {
   const allow = async () => {
     setBusy(true);
     try {
-      await enableWebPush();
+      if (await askAiConsent()) await enableWebPush(); // Gemini writes the nudges
     } finally {
       dismiss();
     }

@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Flame, Sparkles, AlertTriangle, Image as ImageIcon } from "lucide-react";
 import { getMealLogs, getNutritionGoals, takePendingMealLog, type PendingMealLog } from "@/lib/storage";
+import { ReportAi } from "@/components/mobile/ReportAi";
+import { askAiConsent } from "@/lib/ai-consent";
 import { logMeal } from "@/lib/tracker";
 import { MEAL_TYPES, defaultMealType } from "@/lib/meal-slots";
 import { dayTotals, localDateKey, loggingStreak } from "@/lib/nutrition";
@@ -155,6 +157,10 @@ export default function MobileLog() {
   /** Returns true when it advanced to the verdict, so callers know whether to
    *  restore the viewfinder for another attempt. */
   const analyze = useCallback(async (payload: { kind: "photo"; imageBase64: string } | { kind: "dish"; name: string }) => {
+    if (!(await askAiConsent())) {
+      setError("Bo reads meals with AI, so it needs your OK first. You can also use Manual.");
+      return false;
+    }
     setAnalyzing(true);
     setError(null);
     try {
@@ -452,6 +458,13 @@ export default function MobileLog() {
             {result ? `Bo is ${confidencePct}% sure. Correct him, gently.` : pending ? "From the recipe's estimate, for one serving." : "Fill in what you ate."}
           </span>
         </div>
+      )}
+
+      {result && (
+        <ReportAi
+          source="meal_photo"
+          content={`${result.name}: ${result.calories} kcal, P${result.protein} C${result.carbs} F${result.fat}. ${result.notes ?? ""}`}
+        />
       )}
 
       {/* Low confidence is the one case where the artboard's cheerful framing

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Settings, ChevronRight, LogOut, Sparkles, Heart, MapPin, Utensils, UserCog, Salad, Moon } from "lucide-react";
 import { useUser } from "@/app/context/UserContext";
 import { useTheme } from "@/app/context/ThemeContext";
+import { LegalLinks } from "@/components/mobile/LegalLinks";
 import { Switch } from "@/components/mobile/Switch";
 import { usePartners } from "@/lib/feature-flags";
 import { createClient } from "@/lib/supabase/client";
@@ -235,6 +236,8 @@ export default function ProfileTab() {
             <LogOut width={16} height={16} /> Sign out
           </button>
         )}
+
+        <span className="t-cap" style={{ textAlign: "center" }}><LegalLinks /></span>
       </div>
     </div>
   );

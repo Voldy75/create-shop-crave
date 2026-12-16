@@ -73,33 +73,38 @@ something in a console.
       completed once. Costs a minute; if skipped it surfaces at TestFlight,
       after the IAP work, when it is most expensive to debug. See
       `lib/native-auth.ts`.
-- [ ] **`FIREBASE_SERVICE_ACCOUNT`** env var (single-line service-account JSON)
+- [x] **`FIREBASE_SERVICE_ACCOUNT`** env var (in Vercel Production, 2026-12-13)
       — native push sends via FCM HTTP v1 (`lib/native-push.ts`)
 - [ ] **APNs auth key uploaded to the Firebase console** — this is what lets
       Firebase proxy to APNs for iOS
-- [ ] **`google-services.json`** dropped into the generated Android project
+- [x] **Firebase app config files** (`google-services.json`,
+      `GoogleService-Info.plist`): downloaded to the git-ignored `Firebase/`
+      folder; `npm run native:setup` copies them in
+- [ ] **Run `scripts/sql/ai-reports.sql` on production** before the code that
+      uses it goes live. Until then the Report button says it couldn't send.
+- [ ] **`NEXT_PUBLIC_GRIEVANCE_EMAIL`** set in Vercel: the privacy, terms and
+      deletion pages show it as the contact address
 - [ ] **A mobile-restricted Google Maps key.** The current key is
       HTTP-referrer-restricted to the web domain, so the map silently falls
       back on mobile. Needs a bundle-id / package-name restricted key.
 
-**Native project settings (checked 2026-12-12).** `cap add` does not add these,
-and `ios/` / `android/` are git-ignored, so script or document each one so it
-survives a regenerate:
+**Native project settings: scripted.** `cap add` leaves these out, and `ios/` /
+`android/` are git-ignored, so `npm run native:setup` (`scripts/setup-native.mjs`)
+adds them. Run it after every `cap add`, then `npx cap sync`. Safe to repeat.
 
-- [ ] Register the `com.cravecreate.app` URL scheme (iOS `Info.plist`, Android
-      intent filter). Without it the sign-in redirect cannot return to the app
-- [ ] iOS camera and location usage strings in `Info.plist` — iOS closes an app
-      that requests either without them
-- [ ] Android camera and location permissions — the manifest only has `INTERNET`
-- [ ] iOS push capability and `AppDelegate` registration hooks
-- [ ] **iOS minimum version 15.0.** Capacitor 7 generates 14.0 and Xcode 27
-      refuses to build it. After `cap add ios`, set it in `ios/App/Podfile`
-      (pods included, via `post_install`) and in the App target.
+- [x] Sign-in link (`com.cravecreate.app` scheme) on both
+- [x] iOS camera, photo and location texts; Android camera and location permissions
+- [x] iOS push: entitlement, Firebase, and `AppDelegate` code that registers a
+      **Firebase** token (the plugin alone sends Apple's, which our server can't use)
+- [x] iOS 15.0 minimum (Xcode 27 refuses 14.0); Android SDK 36
+      ([Play requires it](https://support.google.com/googleplay/android-developer/answer/11926878))
 - [ ] Decide on `@capacitor/keyboard`. Without it iOS slides the whole page up
       while typing, so the chat header goes under the clock.
-- [ ] Android target SDK **36**, currently 35.
-      [Play requires 36](https://support.google.com/googleplay/android-developer/answer/11926878)
-      for new apps
+
+Checked 2026-12-13: both debug apps build; in the iPhone simulator the app got a
+Firebase token and registered it. **Not checked:** a push arriving, anything on
+Android beyond the build (SDK 36 draws behind the system bars, so look at the top
+and bottom of every screen), or a signed build.
 
 ---
 
@@ -114,7 +119,7 @@ Current state on this machine, checked:
 | `@capacitor/ios` | ✅ **installed** (`^7.6.8`, committed) — `npx cap add ios` needs it |
 | iOS project | ✅ **generated locally as a DEV build** and run in the Simulator — see the note below |
 | Java runtime | ✅ **JDK 17 AND JDK 21 installed** (`brew install openjdk@17 openjdk@21`). **JDK 21 is required** — Capacitor 7 plugins declare a Java-21 toolchain, so a JDK-17-only build fails at `:capacitor-geolocation:compileDebugJavaWithJavac`. Run Gradle with `JAVA_HOME=/opt/homebrew/opt/openjdk@21`. |
-| Android SDK | ✅ **installed** at `~/Library/Android/sdk` (`brew install --cask android-commandlinetools`; then `sdkmanager platform-tools "platforms;android-35" "build-tools;35.0.0"`, licenses accepted). `ANDROID_HOME` is NOT persisted in the shell profile — export it per-command (see below). |
+| Android SDK | ✅ **installed** at `~/Library/Android/sdk` (`brew install --cask android-commandlinetools`; then `sdkmanager platform-tools "platforms;android-36" "build-tools;36.0.0"`, licenses accepted). `ANDROID_HOME` is NOT persisted in the shell profile — export it per-command (see below). |
 | `@capacitor/android` | ✅ **installed and committed** (`^7.6.8`, pinned to match `@capacitor/ios`). Adds no transitive dependencies, so `npm audit` stayed at 14. |
 | Android project | ✅ **generated locally as a DEV build; debug APK builds cleanly** (`./gradlew assembleDebug`). Not yet run in an emulator/device. |
 
@@ -141,7 +146,7 @@ brew install cocoapods                      # once (done)
 export CAP_SERVER_URL="http://localhost:3000/m"
 npx cap add ios                             # regenerates ios/ (dev URL baked in)
 npm run assets                              # after cap add
-# re-add the localhost ATS exception to ios/App/App/Info.plist (cap add overwrites it)
+npm run native:setup && npx cap sync ios    # also allows localhost for an http:// URL
 PORT=3000 npm run dev                       # serve /m locally
 # then build the App scheme for a booted simulator and launch App.app
 ```
@@ -159,7 +164,7 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
 export CAP_SERVER_URL="http://10.0.2.2:3000/m"         # emulator → host localhost
 npx cap add android                                    # regenerates android/
-# re-add the cleartext network-security config + its manifest reference (cap add overwrites)
+npm run native:setup && npx cap sync android           # also allows http for a dev URL
 cd android && ./gradlew assembleDebug                  # → app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -181,6 +186,8 @@ throwaway above):
 export CAP_PROD_URL="https://<your-pinned-alias>/m"   # NOT localhost
 npx cap add ios
 npx cap add android
+npm run assets
+npm run native:setup                  # warns if the build loads the old app
 npx cap sync
 ```
 
@@ -256,12 +263,13 @@ deliberately left unbuilt rather than shipped as a dead control.
 **Guideline 5.1.2(i), third-party AI.** Personal data sent to a third-party AI
 (Gemini) needs clear disclosure and explicit permission first.
 
-- [ ] Add an AI consent screen to the mobile app (none found in onboarding)
+- [x] AI consent sheet: asked before anything is first sent to AI (`lib/ai-consent.ts`)
 
 **Google Play, AI-generated content.** Apps must let users
 [report offensive AI output in the app](https://support.google.com/googleplay/android-developer/answer/14094294).
 
-- [ ] Add a report control on AI replies
+- [x] Report control on AI replies (`components/mobile/ReportAi.tsx`); reports land in
+      the `ai_reports` table. Read them in Supabase, there is no admin screen
 
 **Guideline 4.2, minimum functionality.** Thin WebView wrappers get rejected.
 The app is reasonably positioned — real native camera, push, geolocation and
@@ -279,10 +287,11 @@ share — but remote-URL mode is the shape reviewers scrutinise.
 - [ ] Privacy policy URL + data-safety disclosures: **camera** (meal photos),
       **notifications** (push), **location** (nearby restaurants), **account**
       (auth), plus food and payment data handling
-- [ ] **Publish the privacy policy and terms pages** — neither exists (`/privacy`
-      is 404) and onboarding's "Terms and Privacy" text is not a link
-- [ ] Public web page for account-deletion requests, linked in Play's
-      [Data safety form](https://support.google.com/googleplay/android-developer/answer/13327111)
+- [x] Privacy policy and terms: `/privacy`, `/terms`, linked from onboarding,
+      Profile and the website footer. **Owner must read and approve the wording**
+- [x] Public account-deletion page for Play's
+      [Data safety form](https://support.google.com/googleplay/android-developer/answer/13327111):
+      `/delete-account`
 - [ ] Category Food & Drink, age-rating questionnaire
 - [ ] Decide the product name first — it is currently **split**: the mobile
       layout titles itself "meshi — Crave & Create", `public/manifest.json` and

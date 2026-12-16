@@ -63,7 +63,7 @@ export async function POST(req: Request) {
 
   const sb = await createServiceClient();
   const uid = user.id;
-  const [profile, mealLogs, goals, notif, notifLog, conns, subs, usage, usagePhoto, foodProfile, consents, tasks, taskEvents, usageTasks] = await Promise.all([
+  const [profile, mealLogs, goals, notif, notifLog, conns, subs, usage, usagePhoto, foodProfile, consents, tasks, taskEvents, usageTasks, aiReports] = await Promise.all([
     sb.from("user_profiles")
       .select("email, display_name, plan_id, first_seen_platform, last_seen_platform, last_seen_at, created_at")
       .eq("user_id", uid)
@@ -92,6 +92,7 @@ export async function POST(req: Request) {
     sb.from("agent_tasks").select("id, intent, mode, status, plan, created_at, updated_at, expires_at").eq("user_id", uid).order("created_at", { ascending: true }),
     sb.from("agent_task_events").select("task_id, kind, tool, summary, data, created_at").eq("user_id", uid).order("id", { ascending: true }),
     sb.from("usage_tasks").select("usage_date, count").eq("user_id", uid).order("usage_date", { ascending: true }),
+    sb.from("ai_reports").select("source, reason, note, content, created_at").eq("user_id", uid).order("created_at", { ascending: true }),
   ]);
 
   const logs = (mealLogs.data ?? []) as Row[];
@@ -113,6 +114,7 @@ export async function POST(req: Request) {
     "  usage.json              daily Bo request and task counts",
     "  bo_profile.json         Bo's food profile and your consent history",
     "  bo_tasks.json           what you asked Bo to do, and each task's timeline",
+    "  ai_reports.json         AI answers you reported",
     "",
     "FROM THIS BROWSER",
     "  this_device.json        saved recipes, meal plan, diet, allergies, tastes",
@@ -144,6 +146,7 @@ export async function POST(req: Request) {
           .map((e) => ({ kind: e.kind, tool: e.tool, summary: e.summary, data: e.data, created_at: e.created_at })),
       }))
     ),
+    "ai_reports.json": json(aiReports.data ?? []),
     "this_device.json": json(local),
     // FavoriteItem is { id, type, data, savedAt } — the name lives on data.
     "saved_recipes.csv": strToU8(

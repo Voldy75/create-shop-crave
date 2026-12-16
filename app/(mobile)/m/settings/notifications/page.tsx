@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Bell, MessageCircle, Loader2, Send } from "lucide-react";
 import { useUser } from "@/app/context/UserContext";
+import { askAiConsent } from "@/lib/ai-consent";
 import { getMySubscription } from "@/lib/notifications-client";
 import { enableWebPush, disableWebPush, isPushSupported, pushPermission, sendTestPush } from "@/lib/push-client";
 import { enrollWhatsApp, disableWhatsApp, sendWhatsAppTest, type JoinInstructions } from "@/lib/whatsapp-client";
@@ -106,6 +107,7 @@ export default function MobileNotifications() {
         setNote("This browser can't do push. On iOS, add meshi to your Home Screen first.");
         return;
       }
+      if (!(await askAiConsent())) return; // Gemini writes the nudges
       const result = await enableWebPush();
       if (!result.ok) {
         setNote(
@@ -146,6 +148,7 @@ export default function MobileNotifications() {
 
   /** With `phone`, saves it; without, uses the number already saved. */
   const turnOn = async (phone?: string) => {
+    if (!(await askAiConsent())) return; // Gemini writes the nudges
     const result = await enrollWhatsApp(phone);
     if (!result.ok) {
       setNote(result.reason || "Couldn't turn WhatsApp on — try again.");

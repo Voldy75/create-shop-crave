@@ -42,6 +42,8 @@ yarn-error.log*
 # the pinned production alias before any distributable build. Do not commit.
 /ios/
 /android/
+# Firebase app config files, read by scripts/setup-native.mjs
+/Firebase/
 
 # typescript
 *.tsbuildinfo

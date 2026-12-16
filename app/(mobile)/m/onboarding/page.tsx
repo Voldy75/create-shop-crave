@@ -12,6 +12,7 @@ import { usePartners } from "@/lib/feature-flags";
 import { defaultGoalsFromProfile } from "@/lib/nutrition";
 import type { WeightGoal } from "@/lib/types";
 import { BoBowl, Carrot, Broccoli, Tomato, Mushroom, Avocado, Pea, Leek } from "@/components/mascots";
+import { LegalLinks } from "@/components/mobile/LegalLinks";
 import { Switch } from "@/components/mobile/Switch";
 
 /**
@@ -899,7 +900,7 @@ export default function Onboarding() {
         Maybe later
       </button>
       <div style={{ textAlign: "center", marginTop: 12 }}>
-        <span className="t-cap">By continuing you agree to our Terms and Privacy.</span>
+        <span className="t-cap">By continuing you agree to our <LegalLinks />.</span>
       </div>
     </div>
   );
