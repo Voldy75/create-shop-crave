@@ -13,8 +13,8 @@
  * until someone lists it here.
  *
  * Instant toolkit: no ixigo account or key; each call is billed to the
- * Composio balance. Whether a paid app may use it commercially is still an
- * open question with Composio (asked 2026-12-16), which is why this is a flag.
+ * Composio balance. Composio confirmed commercial use for Bo on 2026-12-16;
+ * the flag stays so the approach can be switched off without a deploy.
  *
  * REST, no SDK: GET /api/v3.1/tools?toolkit_slug=ixigo_mcp for the schemas
  * (cached per warm instance), POST /api/v3.1/tools/execute/{slug} per call.
