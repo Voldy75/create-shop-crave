@@ -80,8 +80,7 @@ something in a console.
 - [x] **Firebase app config files** (`google-services.json`,
       `GoogleService-Info.plist`): downloaded to the git-ignored `Firebase/`
       folder; `npm run native:setup` copies them in
-- [ ] **Run `scripts/sql/ai-reports.sql` on production** before the code that
-      uses it goes live. Until then the Report button says it couldn't send.
+- [x] **`scripts/sql/ai-reports.sql` ran on production** (2026-12-16)
 - [ ] **`NEXT_PUBLIC_GRIEVANCE_EMAIL`** set in Vercel: the privacy, terms and
       deletion pages show it as the contact address
 - [ ] **A mobile-restricted Google Maps key.** The current key is

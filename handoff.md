@@ -62,7 +62,7 @@ HISTORICAL — the index directly below is the current picture.
    - Mobile asks before anything goes to AI. Call `askAiConsent()` before any new
      `/m` call to an AI route. Push registers only after a yes. Web does not ask.
    - Report under mobile AI answers, saved in `ai_reports`.
-     **`scripts/sql/ai-reports.sql` must run on production first.**
+     `scripts/sql/ai-reports.sql` ran on production 2026-12-16.
    - `npm run native:setup` finishes the generated iOS and Android projects.
    - Production SQL `notifications.sql` and `swiggy-tokens.sql` ran 2026-12-13.
 
