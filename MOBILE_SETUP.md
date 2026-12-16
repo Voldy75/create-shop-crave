@@ -54,7 +54,9 @@ Neither is instant; Apple's identity verification can take days. Nothing else
 in this list waits on them, so begin while you work through items 3–5.
 
 - [ ] **Apple Developer Program** — bundle id `com.cravecreate.app`
-- [ ] **Google Play Console**
+- [x] **Google Play Console** — set up and verified by the owner (2026-12-16).
+      If it is a *personal* account made after Nov 2023, Play requires a closed
+      test with at least 12 testers for 14 days before the first production release.
 
 (Fees apply to both — Apple is an annual membership, Play a one-time
 registration. Check current pricing at signup rather than trusting a number
@@ -97,13 +99,19 @@ adds them. Run it after every `cap add`, then `npx cap sync`. Safe to repeat.
       **Firebase** token (the plugin alone sends Apple's, which our server can't use)
 - [x] iOS 15.0 minimum (Xcode 27 refuses 14.0); Android SDK 36
       ([Play requires it](https://support.google.com/googleplay/android-developer/answer/11926878))
-- [ ] Decide on `@capacitor/keyboard`. Without it iOS slides the whole page up
-      while typing, so the chat header goes under the clock.
+- [x] `@capacitor/keyboard` added. While it is open the tab bar hides (the
+      `keyboard-open` class) and the chat box sits on the keyboard (checked on
+      iPhone and Android, 2026-12-16)
+- [x] Android edge to edge: `adjustMarginsForEdgeToEdge: "auto"` keeps pages
+      between the system bars, and `native:setup` sets bar icon colours for light
+      and dark phones
+- [x] Tapping a notification opens the `/m` page in its `data.url`
+      (`pushTapPath`, `lib/native-bridge.ts`); anything else is ignored
 
-Checked 2026-12-13: both debug apps build; in the iPhone simulator the app got a
-Firebase token and registered it. **Not checked:** a push arriving, anything on
-Android beyond the build (SDK 36 draws behind the system bars, so look at the top
-and bottom of every screen), or a signed build.
+Checked 2026-12-16: both debug apps run (iPhone 17 Pro simulator, Android 16
+emulator) and the iPhone app got a Firebase token and registered it. **Not
+checked:** a real push arriving or being tapped, the bar icons after a cold
+start in dark mode, or a signed build.
 
 ---
 
@@ -120,11 +128,10 @@ Current state on this machine, checked:
 | Java runtime | ✅ **JDK 17 AND JDK 21 installed** (`brew install openjdk@17 openjdk@21`). **JDK 21 is required** — Capacitor 7 plugins declare a Java-21 toolchain, so a JDK-17-only build fails at `:capacitor-geolocation:compileDebugJavaWithJavac`. Run Gradle with `JAVA_HOME=/opt/homebrew/opt/openjdk@21`. |
 | Android SDK | ✅ **installed** at `~/Library/Android/sdk` (`brew install --cask android-commandlinetools`; then `sdkmanager platform-tools "platforms;android-36" "build-tools;36.0.0"`, licenses accepted). `ANDROID_HOME` is NOT persisted in the shell profile — export it per-command (see below). |
 | `@capacitor/android` | ✅ **installed and committed** (`^7.6.8`, pinned to match `@capacitor/ios`). Adds no transitive dependencies, so `npm audit` stayed at 14. |
-| Android project | ✅ **generated locally as a DEV build; debug APK builds cleanly** (`./gradlew assembleDebug`). Not yet run in an emulator/device. |
+| Android project | ✅ **generated locally as a DEV build; debug APK builds and runs** in an Android 16 emulator (2026-12-16). Not yet run on a physical device. |
 
 Both platforms build locally. Neither has been set up for *distribution* (that
-needs item 1 + item 2). What's left for Android is only running it visually —
-an emulator (system image + AVD) or a physical device.
+needs item 1 + item 2).
 
 **iOS simulator smoke test — already done, and what it did NOT prove.** A dev
 build was generated and launched on an iPhone 17 Pro simulator, loading this
@@ -167,9 +174,12 @@ npm run native:setup && npx cap sync android           # also allows http for a 
 cd android && ./gradlew assembleDebug                  # → app/build/outputs/apk/debug/app-debug.apk
 ```
 
-To run it visually (not yet done): an emulator needs
-`sdkmanager "emulator" "system-images;android-35;google_apis;arm64-v8a"` + an
-AVD, then `adb install`; a physical device needs USB debugging + `adb reverse
+To run it visually: an emulator needs
+`sdkmanager "emulator" "system-images;android-36;google_apis;arm64-v8a"` + an
+AVD, then `adb install`. Serve the site with `next build && next start -H 0.0.0.0`,
+not `next dev`: the dev server refuses the emulator's `10.0.2.2` origin and the
+app's native listeners never attach, so the keyboard looks broken when it isn't.
+A physical device a physical device needs USB debugging + `adb reverse
 tcp:3000 tcp:3000` (and rebuild with `CAP_SERVER_URL=http://localhost:3000/m`).
 
 - [x] `brew install cocoapods`

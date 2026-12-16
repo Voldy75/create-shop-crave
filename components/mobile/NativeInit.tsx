@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useUser } from "@/app/context/UserContext";
 import { useAiConsent } from "@/lib/ai-consent";
-import { isNative, initDeepLinks, registerNativePush } from "@/lib/native-bridge";
+import { isNative, initDeepLinks, initKeyboard, registerNativePush } from "@/lib/native-bridge";
 
 /**
  * Mounted once in the /m shell. On the Capacitor native runtime it wires
@@ -19,17 +19,16 @@ export default function NativeInit() {
 
   useEffect(() => {
     if (!isNative()) return;
-    let cleanup = () => {};
+    const cleanups: (() => void)[] = [];
     let cancelled = false;
+    const keep = (fn: () => void) => (cancelled ? fn() : cleanups.push(fn));
 
-    initDeepLinks((path) => router.replace(path)).then((fn) => {
-      if (cancelled) fn();
-      else cleanup = fn;
-    });
+    void initDeepLinks((path) => router.replace(path)).then(keep);
+    void initKeyboard().then(keep);
 
     return () => {
       cancelled = true;
-      cleanup();
+      for (const fn of cleanups) fn();
     };
   }, [router]);
 

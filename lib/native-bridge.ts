@@ -149,6 +149,25 @@ export async function unregisterNativePush(forget: (token: string) => Promise<vo
   ]);
 }
 
+/** Mark <html> with `keyboard-open` while the native keyboard is up (mobile.css hides the tab bar). */
+export async function initKeyboard(): Promise<() => void> {
+  if (!isNative()) return () => {};
+  try {
+    const { Keyboard } = await import("@capacitor/keyboard");
+    const root = document.documentElement.classList;
+    const handles = await Promise.all([
+      Keyboard.addListener("keyboardWillShow", () => root.add("keyboard-open")),
+      Keyboard.addListener("keyboardWillHide", () => root.remove("keyboard-open")),
+    ]);
+    return () => {
+      for (const h of handles) void h.remove();
+      root.remove("keyboard-open");
+    };
+  } catch {
+    return () => {};
+  }
+}
+
 /**
  * Wire deep-link returns (OAuth callbacks, shared links) into client-side
  * navigation. Capacitor fires `appUrlOpen` when the app is opened via its
@@ -186,10 +205,25 @@ export async function initDeepLinks(navigate: (path: string) => void): Promise<(
         }
       })();
     });
+    // A tapped notification opens the page it names (lib/native-push sends `url`).
+    // The plugin holds a tap that launched the app until this listener exists.
+    const { PushNotifications } = await import("@capacitor/push-notifications");
+    const tap = await PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
+      const path = pushTapPath(notification.data);
+      if (path) navigate(path);
+    });
     return () => {
       handle.remove();
+      tap.remove();
     };
   } catch {
     return () => {};
   }
+}
+
+/** The in-app page a notification asks to open, or null. Only /m pages: never another site. */
+export function pushTapPath(data: unknown): string | null {
+  const url = (data as { url?: unknown } | null)?.url;
+  if (typeof url !== "string") return null;
+  return /^\/m(?:[/?#]|$)/.test(url) ? url : null;
 }

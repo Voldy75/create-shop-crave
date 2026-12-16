@@ -382,7 +382,13 @@ body:has(.bleed-top, .capture-shell, .paywall-shell)::before { content: none; }
    of the page. Pin it to the viewport and honour the home indicator.
 
    The phone column is capped at 520px by the shell, so the bar is centred
-   rather than stretched edge-to-edge on wide screens. */
+   rather than stretched edge-to-edge on wide screens.
+
+   While the keyboard is up in the native app (lib/native-bridge initKeyboard),
+   the bar hides and --tabbar-h drops to 0 so the chat box sits on the keyboard. */
+:root { --tabbar-h: calc(86px + env(safe-area-inset-bottom, 0px)); }
+.keyboard-open { --tabbar-h: 0px; }
+.keyboard-open .tabbar { display: none; }
 .tabbar {
   position: fixed;
   left: 50%;
