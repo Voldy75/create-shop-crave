@@ -14,10 +14,8 @@ import type { CapacitorConfig } from "@capacitor/cli";
 /**
  * ⚠️  THIS URL IS FROZEN INTO EVERY INSTALLED APP, FOREVER.
  *
- * It must be a **pinned alias you promote to deliberately** — never an alias
- * that auto-advances to the newest production deployment.
- *
- * Why this matters more than it looks: with an auto-advancing alias, any bad
+ * A pinned alias you promote to deliberately is safer than one that follows
+ * every production deploy: with an auto-advancing alias, any bad
  * web deploy instantly bricks every installed app, and there is no store
  * rollback for content the binary fetches at runtime. With a pinned alias, the
  * same incident is a 30-second re-point.
@@ -25,17 +23,13 @@ import type { CapacitorConfig } from "@capacitor/cli";
  * Changing it is free right now and IMPOSSIBLE after the first binary ships,
  * because old installs keep requesting whatever URL was compiled into them.
  *
- * SETUP (do this before `npx cap add ios`):
- *   1. In Vercel, add a dedicated alias to the create-shop-crave project —
- *      e.g. `m.cravecreate.app`, or `crave-mobile-live.vercel.app`.
- *   2. Point PROD_URL at it (keep the /m suffix).
- *   3. Promote deployments to that alias deliberately, not automatically.
- *
- * Until step 1 is done this still points at the old mobile project's
- * auto-advancing alias, which is the exact hazard described above.
+ * Decision (2026-12-27): the app loads the main production address, so every
+ * merge to main reaches installed apps at once. To change that, add a separate
+ * alias in Vercel, promote to it on purpose, and build with CAP_PROD_URL set to
+ * it — before the first store build, since old installs keep their URL.
  */
 const PROD_URL =
-  process.env.CAP_PROD_URL ?? "https://create-shop-crave-mobile.vercel.app/m";
+  process.env.CAP_PROD_URL ?? "https://create-shop-crave.vercel.app/m";
 
 const SERVER_URL = process.env.CAP_SERVER_URL || PROD_URL;
 
@@ -61,7 +55,6 @@ const config: CapacitorConfig = {
      */
     allowNavigation: [
       "create-shop-crave.vercel.app",
-      "create-shop-crave-mobile.vercel.app",
       "mcp.swiggy.com",
       "lxaaclelfhjmqrhdqzxp.supabase.co",
     ],
