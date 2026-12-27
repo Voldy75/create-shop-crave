@@ -16,35 +16,21 @@ as whatever the pinned URL serves, which is why item 1 matters so much.
 
 ---
 
-## 1. Pin the Vercel alias — do this FIRST
+## 1. The app's web address — decided
 
-`capacitor.config.ts` currently defaults to
-`https://create-shop-crave-mobile.vercel.app/m`, an alias that **auto-advances
-to whatever deployed last**.
+**Decision (2026-12-27, owner):** the app loads the main production address,
+`https://create-shop-crave.vercel.app/m`, now the default in
+`capacitor.config.ts`. The old `create-shop-crave-mobile.vercel.app` served a
+stale version and is no longer used.
 
-That URL is compiled into every binary permanently. In remote-URL mode the app
-fetches its entire frontend from it at runtime, so with an auto-advancing alias
-**any bad web deploy instantly bricks every installed app**, and there is no
-store rollback for content the binary fetches at runtime. With a pinned alias
-the same incident is a 30-second re-point.
+Trade-off accepted: the app fetches its whole frontend from that address at
+runtime, so **every merge to `main` reaches every installed app at once**, and a
+bad deploy breaks them all until it is rolled back in Vercel (Instant Rollback
+works; there is no store rollback). To switch to a pinned alias later, add one in
+Vercel, promote to it on purpose, and build with `CAP_PROD_URL` set to it. Do
+that **before the first store upload**: old installs keep the URL they shipped with.
 
-**Checked 2026-12-12:** that default is the old mobile project. It serves `/m`
-but returns 404 for `/api/flags` and `/api/bo`, so a binary built with it would
-run a stale app.
-
-Free today. **Impossible after the first binary ships** — old installs keep
-requesting whatever URL was baked in.
-
-- [ ] Add a dedicated alias on the `create-shop-crave` Vercel project
-      (e.g. `m.cravecreate.app`)
-- [ ] Promote deployments to it **deliberately**, never automatically
-- [ ] Do not ship with the current default, `create-shop-crave-mobile.vercel.app`:
-      on 2026-12-13 it served an old version (`/m/recipe/cook`, `/m/plan/coach`
-      and `/api/bo` were 404 there, and fine on `create-shop-crave.vercel.app`).
-- [ ] Set `CAP_PROD_URL` to it, keeping the `/m` suffix
-- [ ] Confirm before `cap add`: `node -e "console.log(require('./capacitor.config.ts'))"`
-      won't work on a TS file — just read the resolved value in the file and
-      check it is not the auto-advancing alias
+- [x] Default address points at the main project (`npm run native:setup` prints it)
 
 ---
 
@@ -316,7 +302,18 @@ share — but remote-URL mode is the shape reviewers scrutinise.
 
 **Android (Play Console)**
 
-- [ ] `npx cap open android` → Generate Signed Bundle (`.aab`)
+- [x] Release bundle builds against the main address (`./gradlew bundleRelease`,
+      2026-12-27). It is unsigned until step two below
+- [ ] **Owner:** make the upload key, once, and keep it and its password safe
+      outside the repo (losing it means asking Google to reset it):
+      `keytool -genkeypair -v -keystore ~/meshi-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`
+- [ ] **Owner:** sign the bundle (it asks for the password):
+      `jarsigner -keystore ~/meshi-upload.jks android/app/build/outputs/bundle/release/app-release.aab upload`
+- [ ] Upload it with **Play App Signing** on (the default): Google keeps the key
+      that signs installs; yours only signs uploads
+- [ ] Mobile Maps key: restrict it to package `com.cravecreate.app` with the
+      SHA-1 of **both** the upload key (`keytool -list -v -keystore ~/meshi-upload.jks`)
+      and Play's app signing key (Play Console → Test and release → App integrity)
 - [ ] Internal testing track → promote to Production
 - [ ] Personal account created after November 2023: run a **closed test with 12
       testers for 14 continuous days**

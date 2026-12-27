@@ -21,6 +21,13 @@ HISTORICAL — the index directly below is the current picture.
 
 ## Since Bo shipped (2026-11-29 to 2026-12-13)
 
+**Android release, branch `feat/android-release`, 2026-12-27**
+- Owner decision: the app loads `https://create-shop-crave.vercel.app/m` (now
+  the default in `capacitor.config.ts`), so every merge to `main` reaches
+  installed apps at once. Roll back bad deploys in Vercel.
+- The release bundle builds. Signing it needs the owner's upload key
+  (`MOBILE_SETUP.md` §8, Android).
+
 **Native polish, branch `feat/native-polish`, 2026-12-16 (not merged yet)**
 - `@capacitor/keyboard`: the tab bar hides while the keyboard is open
   (`keyboard-open` on `<html>`, `--tabbar-h` in `m/mobile.css`).
