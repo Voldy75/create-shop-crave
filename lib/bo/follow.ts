@@ -141,15 +141,19 @@ export function pendingPayment(service: string, result: unknown, amount?: string
  * Swiggy's payment page for a pending UPI order: `bridgeUrl`, an opaque https
  * link that shows a QR and an "Open in your UPI app" button. It is the only
  * way the user can pay, so it goes on the Approval card. Read from the data,
- * not the message: the scan-QR flow leaves it out of the message.
+ * not the message: the scan-QR flow leaves it out of the message, and text can
+ * carry someone else's link. Only Swiggy's own hosts (seen: mcp.swiggy.com).
  */
 export function paymentLink(result: unknown): string | null {
   const text = resultText(result);
   for (const tree of [(result as { structuredContent?: unknown })?.structuredContent, textJson(text)]) {
     const v = find(tree, "bridgeUrl");
-    if (typeof v === "string" && /^https:\/\//i.test(v.trim())) return v.trim();
+    if (typeof v !== "string" || !URL.canParse(v)) continue;
+    const u = new URL(v);
+    if (u.protocol === "https:" && /(^|\.)swiggy\.com$/.test(u.hostname)) return v.trim();
+    console.error("bo: payment link refused, host:", u.hostname);
   }
-  return text.match(/bridgeUrl["'*\s:=]+(https:\/\/[^\s"'<>)]+)/i)?.[1] ?? null;
+  return null;
 }
 
 /**
@@ -403,7 +407,8 @@ export async function watchPayment(
       const fresh = await d.getTask(userId, taskId);
       if (!fresh) return;
       const m = MESSAGES[result];
-      const ended: PaymentWatch = { ...lease, leaseUntil: undefined, needsReconnect: undefined, result, endedAt: new Date().toISOString() };
+      // The address was only needed to check and confirm this payment.
+      const ended: PaymentWatch = { ...lease, lat: undefined, lng: undefined, addressId: undefined, leaseUntil: undefined, needsReconnect: undefined, result, endedAt: new Date().toISOString() };
       await d.updatePlanIfUnchanged(userId, taskId, fresh.updated_at, { ...fresh.plan, payment: ended }, m.status);
       await d.notifyUser(userId, taskId, { title: m.title, body: m.body(w) });
       return;

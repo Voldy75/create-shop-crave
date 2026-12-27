@@ -154,22 +154,6 @@ export function denyIfRestricted(profile: GuardProfile): Response | null {
 }
 
 /**
- * Admin-only. Accepts EITHER user_profiles.role = 'admin' OR a match against
- * the ADMIN_EMAIL env var.
- *
- * The dual accept is a deliberate migration step, not redundancy: switching
- * straight to role-only and getting the seed wrong locks you out of the very
- * tool you would use to fix it. Order of operations is
- *   (1) ship this dual check,
- *   (2) seed your own user_profiles.role = 'admin',
- *   (3) verify,
- *   (4) then delete the env branch.
- *
- * Note: as of this writing neither Vercel project actually sets ADMIN_EMAIL, so
- * in production today the env branch never matches and the role column is the
- * only thing that will work.
- */
-/**
  * Server-component variant of the admin check.
  *
  * requireAdmin() returns a Response, which is the right shape for a route
@@ -184,16 +168,15 @@ export async function isAdminUser(): Promise<boolean> {
   return !(guard instanceof Response);
 }
 
+/**
+ * Admin-only: user_profiles.role = 'admin'. Locked out? Set the role in the
+ * Supabase SQL editor (handoff.md has the statement).
+ */
 export async function requireAdmin(): Promise<GuardResult | Response> {
   const guard = await requireUser();
   if (guard instanceof Response) return guard;
 
-  const { user, profile } = guard;
-  const adminEmail = process.env.ADMIN_EMAIL;
-  const isAdmin =
-    profile.role === "admin" || (!!adminEmail && user.email === adminEmail);
-
-  if (!isAdmin) {
+  if (guard.profile.role !== "admin") {
     return Response.json({ error: "Forbidden" }, { status: 403 });
   }
 

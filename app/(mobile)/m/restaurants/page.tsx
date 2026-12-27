@@ -140,8 +140,8 @@ export default function MobileRestaurants() {
     hasCoords && location
       ? travelEstimate(haversineKm(location, { lat: selected.lat!, lng: selected.lng! }))
       : null;
-  const swiggyHref = selected?.swiggyUrl || buildSwiggyOrderLink(dish, location?.lat, location?.lng);
-  const zomatoHref = selected?.zomatoUrl || buildZomatoOrderLink(dish, selected?.area);
+  const swiggyHref = buildSwiggyOrderLink(dish, location?.lat, location?.lng);
+  const zomatoHref = buildZomatoOrderLink(dish, selected?.area);
 
   // The order changes under the numbered pins, so go back to the first one.
   const toggleFilter = (f: string) => {

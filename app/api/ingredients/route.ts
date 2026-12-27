@@ -145,6 +145,6 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     }
-    return Response.json({ error: "ingredients_failed", message: errMsg }, { status: 500 });
+    return Response.json({ error: "ingredients_failed", message: "Bo couldn't fetch the ingredients just now. Please try again in a moment." }, { status: 500 });
   }
 }

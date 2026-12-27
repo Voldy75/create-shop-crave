@@ -56,7 +56,6 @@ const config: CapacitorConfig = {
     allowNavigation: [
       "create-shop-crave.vercel.app",
       "mcp.swiggy.com",
-      "lxaaclelfhjmqrhdqzxp.supabase.co",
     ],
   },
   // No ios.contentInset: every /m page already pads for the notch and home

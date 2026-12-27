@@ -16,7 +16,7 @@ import { groceryOffered } from "@/lib/partners";
 import { parseNumeric } from "@/lib/nutrition";
 import { foodImage } from "@/lib/food-images";
 import { mascotComponentFor, tileTint } from "@/lib/ingredient-mascot";
-import type { RecipeData, Ingredient, ShoppingLink } from "@/lib/types";
+import type { RecipeData } from "@/lib/types";
 
 interface RecipeViewProps {
     data: RecipeData;
@@ -41,14 +41,6 @@ function renderInline(text: string): React.ReactNode {
         }
         return <span key={i}>{part}</span>;
     });
-}
-
-function getLinksForIngredient(ing: Ingredient): ShoppingLink[] {
-    if (ing.links && ing.links.length > 0) return ing.links;
-    if (ing.link) {
-        return [{ platform: "blinkit", label: "Blinkit", url: ing.link }];
-    }
-    return [];
 }
 
 // hex-ok-start: brand colours for grocery partners — allowlisted in DESIGN.md,
@@ -286,12 +278,10 @@ export function RecipeView({ data, onAsk, busy }: RecipeViewProps) {
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: 10, marginTop: 14 }}>
                         {data.ingredients.map((ing, idx) => {
                             const Mascot = mascotComponentFor(ing.item);
-                            const links = getLinksForIngredient(ing);
-                            const storeLink = links.find((l) => l.platform === selectedStore.id)?.url || selectedStore.buildLink(ing.item);
                             return (
                                 <a
                                     key={idx}
-                                    href={storeLink}
+                                    href={selectedStore.buildLink(ing.item)}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className={`mascot-tile ${tileTint(idx)}`}

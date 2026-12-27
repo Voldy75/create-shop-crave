@@ -23,7 +23,8 @@ export async function POST() {
     .eq("user_id", user.id)
     .maybeSingle();
   if (error) {
-    return Response.json({ error: "lookup_failed", message: error.message }, { status: 500 });
+    console.error("push test: lookup failed:", error.message);
+    return Response.json({ error: "lookup_failed", message: "Couldn't send a test just now. Please try again." }, { status: 500 });
   }
   if (!data?.web_push_enabled || !data.web_push_subscription) {
     return Response.json({ error: "not_subscribed", message: "Enable web push first." }, { status: 400 });

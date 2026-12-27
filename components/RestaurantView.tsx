@@ -193,18 +193,11 @@ function RestaurantCard({
     // phone's GPS for pickup (pickup=my_location, lib/deeplinks).
     const uberUrl = dropoff ? buildUberDeepLink(userLocation, dropoff, restaurant.name, restaurant.area) : null;
     const olaUrl = userLocation && dropoff ? buildOlaDeepLink(userLocation, dropoff, restaurant.name) : null;
-    const swiggySearchUrl = dishName
-        ? buildSwiggyOrderLink(dishName, userLocation?.lat, userLocation?.lng)
-        : restaurant.swiggyUrl || null;
+    const swiggySearchUrl = buildSwiggyOrderLink(dishName || restaurant.name, userLocation?.lat, userLocation?.lng);
     // Zomato only while its partner flag is on (lib/partners.ts).
-    const zomatoSearchUrl = !partners.zomato
-        ? null
-        : dishName
-          ? buildZomatoOrderLink(dishName)
-          : restaurant.zomatoUrl || null;
+    const zomatoSearchUrl = partners.zomato ? buildZomatoOrderLink(dishName || restaurant.name) : null;
 
     const hasGoThere = Boolean(directionsUrl || uberUrl || olaUrl);
-    const hasOrderIn = Boolean(swiggySearchUrl || zomatoSearchUrl);
 
     return (
         <article
@@ -363,35 +356,31 @@ function RestaurantCard({
                     </div>
                 )}
 
-                {hasOrderIn && (
-                    <div style={{ marginTop: "12px" }}>
-                        <div style={labelStyle}>Order in</div>
-                        <div className="flex flex-wrap gap-2">
-                            {swiggySearchUrl && (
-                                <a
-                                    href={swiggySearchUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 brand-pill transition-colors"
-                                    style={{ ...pillStyle, background: BRAND.swiggy.bg, color: BRAND.swiggy.ink }}
-                                >
-                                    Swiggy <ExternalLink className="w-3 h-3" />
-                                </a>
-                            )}
-                            {zomatoSearchUrl && (
-                                <a
-                                    href={zomatoSearchUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 brand-pill transition-colors"
-                                    style={{ ...pillStyle, background: BRAND.zomato.bg, color: BRAND.zomato.ink }}
-                                >
-                                    Zomato <ExternalLink className="w-3 h-3" />
-                                </a>
-                            )}
-                        </div>
+                <div style={{ marginTop: "12px" }}>
+                    <div style={labelStyle}>Order in</div>
+                    <div className="flex flex-wrap gap-2">
+                        <a
+                            href={swiggySearchUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 brand-pill transition-colors"
+                            style={{ ...pillStyle, background: BRAND.swiggy.bg, color: BRAND.swiggy.ink }}
+                        >
+                            Swiggy <ExternalLink className="w-3 h-3" />
+                        </a>
+                        {zomatoSearchUrl && (
+                            <a
+                                href={zomatoSearchUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 brand-pill transition-colors"
+                                style={{ ...pillStyle, background: BRAND.zomato.bg, color: BRAND.zomato.ink }}
+                            >
+                                Zomato <ExternalLink className="w-3 h-3" />
+                            </a>
+                        )}
                     </div>
-                )}
+                </div>
             </div>
         </article>
     );
